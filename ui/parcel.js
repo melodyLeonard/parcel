@@ -291,7 +291,20 @@ function trialLabel(t) {
   return 'Apple direct · ' + run + (helpers ? ' · ' + helpers + (helpers === 1 ? ' helper' : ' helpers') : '');
 }
 
+function peerName(t) {
+  return state.peers.find(p => p.id === t.peer_id)?.name || t.peer;
+}
+
 function drawTransfer(node, t) {
+  const peer = node.querySelector('.peer');
+  const current = peerName(t);
+  if (peer.textContent !== current) {
+    const prefix = t.internet_trial ? 'With ' : t.incoming ? 'From ' : 'To ';
+    peer.textContent = current;
+    peer.setAttribute('aria-label', prefix + current);
+    peer.parentElement.dataset.direction = prefix;
+    peer.title = prefix + current + ' · ' + shortId(t.peer_id);
+  }
   const progress = node.querySelector('progress');
   const phase = node.querySelector('.phase');
   const active = t.phase === 'transferring';
@@ -336,17 +349,11 @@ function drawTransfer(node, t) {
   const label = node.querySelector('.trial');
   if (label.textContent !== trial) alertIn(label, trial);
   drawFile(node, t);
-  const peer = node.querySelector('.peer');
-  peer.textContent = state.peers.find(p => p.id === t.peer_id)?.name || t.peer;
-  const direction = (t.internet_trial ? 'With ' : t.incoming ? 'From ' : 'To ') + peer.textContent;
-  peer.setAttribute('aria-label', direction);
-  peer.parentElement.dataset.direction = t.internet_trial ? 'With ' : t.incoming ? 'From ' : 'To ';
   node.classList.toggle('incoming', t.incoming);
   const info = node.querySelector('.info');
   info.hidden = t.phase !== 'complete';
   info.title = 'Transfer details';
   info.setAttribute('aria-label', info.title + ' for ' + name);
-  peer.title = direction + ' · ' + shortId(t.peer_id);
   progress.hidden = !active && !paused;
   progress.setAttribute('aria-label', (trial || 'Transfer') + ' progress for ' + name);
   if (!active) {
@@ -479,7 +486,7 @@ function showTransfers() {
   if (searching) {
     const query = search.value.trim().toLocaleLowerCase();
     if (query) history = history.filter(t =>
-      [filename(t), t.peer, state.peers.find(p => p.id === t.peer_id)?.name]
+      [filename(t), t.peer, peerName(t)]
         .some(value => value?.toLocaleLowerCase().includes(query)));
     if (sort.value === 'name') history.sort((a, b) => collator.compare(filename(a), filename(b)));
     if (sort.value === 'size') history.sort((a, b) => b.size - a.size);
@@ -875,7 +882,7 @@ function showFileActions(t, message = '') {
   fileActions.dataset.id = t.id;
   drawFile(fileActions, t);
   const extension = filename(t).match(/\.([a-z0-9]{1,10})$/i)?.[1].toUpperCase();
-  $('#file-info').textContent = [extension, size(t.size), 'From ' + t.peer].filter(Boolean).join(' · ');
+  $('#file-info').textContent = [extension, size(t.size), 'From ' + peerName(t)].filter(Boolean).join(' · ');
   alertIn($('#file-note'), androidPackage(t)
     ? 'Android apps can’t run on this device. You can still share the original file or save a copy.'
     : message);
@@ -1127,7 +1134,7 @@ function showInfo(t) {
   const list = dialog.querySelector('dl');
   list.replaceChildren();
   const fields = [
-    [t.incoming ? 'From' : 'To', t.peer], ['Size', size(t.size)],
+    [t.incoming ? 'From' : 'To', peerName(t)], ['Size', size(t.size)],
     ['Connection', routes.get(t.route) || t.route], ['Time', elapsed(t.elapsed_ms)],
     ['Average speed', speed(t,t.bytes)], ['Helpers', t.virtual_helpers || t.workers],
     ['Sources', t.incoming && t.sources], ['From other recipients', t.helper_bytes && size(t.helper_bytes)],

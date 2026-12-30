@@ -203,12 +203,17 @@ import WebKit
           check(document.body.innerText.split(progress + '%').length === 2,
                 'Missing or repeated progress for ' + route);
         }
+        peers[0].name = 'Studio phone';
+        await waitFor('#history .peer[aria-label="From Studio phone"]');
+        check(el('#live [data-id="1"] .peer').innerText === 'Studio phone',
+              'A transfer still shows the old name after discovery');
         el('#history [data-action=open_file]').click();
         check(opened.join() === '3', 'Tapping a received file did not open it');
         const more = [...document.querySelectorAll('#history .reveal-actions, #history [data-action=more]')]
           .find(button => button.offsetWidth && getComputedStyle(button).visibility === 'visible');
         check(more, 'File actions must be accessible without a swipe');
         more.click();
+        check(el('#file-info').innerText.includes('Studio phone'), 'File details have a stale device name');
         el('#file-actions [data-action=seed]').click();
         await waitFor('#seed[open]');
         labeled('#seed-cancel', 'Cancel').click();
