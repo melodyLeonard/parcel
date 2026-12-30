@@ -155,7 +155,19 @@
       <div class="my-invite">
         <canvas id="qr" width="224" height="224" role="img" aria-label="This device’s Parcel invite QR code" hidden></canvas>
         <p id="qr-error" hidden role="status"></p>
-        <div class="invite-card"><strong id="my-device" dir="auto"></strong><span id="my-id"></span></div>
+        <button id="rename-device" class="invite-card" title="Edit device name">
+          <strong id="my-device" dir="auto"></strong><span id="my-id"></span>
+          <svg aria-hidden="true"><use href="assets/icons.svg#pencil"/></svg>
+        </button>
+        <form id="name-form" hidden>
+          <div class="invite-row">
+            <input id="device-name" aria-label="Parcel device name" aria-describedby="name-hint" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="done" required>
+            <button id="name-cancel" type="button" class="secondary" title="Cancel" aria-label="Cancel rename"><svg aria-hidden="true"><use href="assets/icons.svg#x"/></svg></button>
+            <button id="name-save" class="primary" type="submit" title="Save" aria-label="Save name"><svg aria-hidden="true"><use href="assets/icons.svg#check"/></svg></button>
+          </div>
+          <p id="name-hint" role="status">Visible to other Parcel users nearby</p>
+          <button id="name-default" type="button" hidden></button>
+        </form>
         <p class="scan-guide">Scan with Parcel on your other device</p>
         <input id="own-code" readonly hidden aria-label="My invite" spellcheck="false">
       </div>

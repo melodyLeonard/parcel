@@ -119,7 +119,8 @@ function updateList(container, entries, template, update) {
 const recipients = new Set();
 let submitting = false, picking = false;
 
-function deviceType(name) {
+function deviceType(name, kind) {
+  if (['iphone','tablet','smartphone','laptop','monitor'].includes(kind)) return kind;
   if (/ipad|tablet|galaxy tab/i.test(name)) return 'tablet';
   if (/iphone/i.test(name)) return 'iphone';
   if (/phone|pixel|android|galaxy|oneplus|xiaomi|ios/i.test(name)) return 'smartphone';
@@ -144,8 +145,8 @@ function percentOf(t) {
 }
 
 
-function illustrate(badge, name) {
-  const kind = deviceType(name);
+function illustrate(badge, name, hint) {
+  const kind = deviceType(name, hint);
   if (badge.dataset.kind === kind) return;
   badge.dataset.kind = kind;
   badge.querySelector('picture')?.remove();
@@ -172,8 +173,8 @@ function drawDevice(node, peer) {
   const name = peer.name;
   const duplicate = state.peers.some(other => other.id !== peer.id && other.name === name);
   const label = duplicate ? name + ' · ' + shortId(peer.id) : name;
-  node.className = 'device ' + deviceType(name);
-  illustrate(node.querySelector('.badge'), name);
+  node.className = 'device ' + deviceType(name, peer.kind);
+  illustrate(node.querySelector('.badge'), name, peer.kind);
   node.classList.toggle('drag', node === dragTarget);
   node.classList.toggle('remote', !peer.nearby);
   node.classList.toggle('duplicate', duplicate);
@@ -438,7 +439,7 @@ function review() {
   accept.textContent = accept.title;
   $('#receive-title').textContent = internet ? 'Test internet speed?' : trial ? 'Test Apple direct speed?'
     : (t.folder ? 'Folder from ' : 'File from ') + t.peer;
-  illustrate($('#receive .badge'), t.peer);
+  illustrate($('#receive .badge'), t.peer, state.peers.find(p => p.id === t.peer_id)?.kind);
   $('#trial-consent').hidden = !trial || internet;
   $('#internet-consent').hidden = !internet;
   const consent = internet ? 'internet-consent' : 'trial-consent';
@@ -1302,13 +1303,74 @@ function pairingStep(confirm) {
   connect.scrollTop = 0;
 }
 
+const nameForm = $('#name-form'), nameField = $('#device-name');
+const nameHint = $('#name-hint').textContent;
+function showDeviceName(name) {
+  nameForm.hidden = true;
+  $('#rename-device').hidden = false;
+  $('#rename-device').setAttribute('aria-label', 'Edit device name, ' + name);
+  $('#my-device').textContent = name;
+}
+
+function validateName() {
+  const name = nameField.value.trim();
+  const error = !name ? 'Enter a device name.'
+    : new TextEncoder().encode(name).length > 96 ? 'Choose a shorter name.'
+    : /[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(name) ? 'Remove invisible control characters.' : '';
+  $('#name-save').disabled = !!error || name === state?.name;
+  nameField.setAttribute('aria-invalid', String(!!error));
+  $('#name-hint').textContent = error || nameHint;
+  $('#name-default').hidden = !state?.default_name || name === state.default_name;
+}
+
+$('#rename-device').onclick = () => {
+  if (!state) return;
+  $('#rename-device').hidden = true;
+  nameForm.hidden = false;
+  nameField.value = state.name;
+  $('#name-default').textContent = 'Use ' + state.default_name;
+  validateName();
+  nameField.focus();
+  nameField.select();
+};
+nameField.oninput = validateName;
+$('#name-default').onclick = () => {
+  nameField.value = state.default_name;
+  validateName();
+  nameField.focus();
+};
+$('#name-cancel').onclick = () => {
+  showDeviceName(state.name);
+  $('#rename-device').focus();
+};
+nameForm.onsubmit = async event => {
+  event.preventDefault();
+  if ($('#name-save').disabled || nameForm.inert) return;
+  const session = inviteSession;
+  nameForm.inert = true;
+  try {
+    const name = await invoke('rename_device', {name: nameField.value.trim()});
+    await poll();
+    if (session !== inviteSession || !connect.open) return;
+    $('#own-code').hidden = true;
+    $('#own-code').value = '';
+    showDeviceName(name);
+    $('#rename-device').focus();
+    myCode(++inviteSession);
+  } catch (error) {
+    if (session === inviteSession) $('#name-hint').textContent = String(error);
+  } finally {
+    nameForm.inert = false;
+  }
+};
+
 function openAdd() {
   if (!state || connect.open) return;
   $('#toast').hidden = $('#own-code').hidden = true;
   $('#pair-start').inert = false;
   invite.value = '';
   addButton.disabled = true;
-  $('#my-device').textContent = state.name;
+  showDeviceName(state.name);
   $('#my-id').textContent = shortId(state.id);
   $('#saved').open = false;
   $('#scan').hidden = !state.can_scan_qr;
@@ -1355,6 +1417,11 @@ $('#folder').onclick = () => run($('#folder'), 'choose_folder', {});
 $('#downloads').onclick = () => run($('#downloads'), 'open_downloads', {});
 $('#connect .close').onclick = () => connect.close();
 connect.oncancel = event => {
+  if (!nameForm.hidden && !pairing) {
+    event.preventDefault();
+    if (!nameForm.inert) $('#name-cancel').click();
+    return;
+  }
   if ($('#pair-add').disabled || pairing) event.preventDefault();
   if (pairing && !$('#pair-add').disabled) pairingStep(false);
 };

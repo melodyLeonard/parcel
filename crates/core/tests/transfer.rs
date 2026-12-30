@@ -161,6 +161,40 @@ async fn wait_for(s: &Service, id: u64, phase: Phase) -> Result<Transfer> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn rename_preserves_identity_and_active_transfer() -> Result<()> {
+    let pair = Pair::start().await?;
+    let network = pair.a.network().clone();
+    let saved = pair.b.network().add(&network.invite())?;
+    fs::write(pair.dir.path().join("source"), b"one")?;
+    let first = pair.send()?;
+    wait_for(&pair.b, first, Phase::Offered).await?;
+    network.set_name("Desk")?;
+    network.set_kind("laptop")?;
+    assert!(network.set_name("bad\nname").is_err());
+    assert!(network.set_kind("bad").is_err());
+    assert_eq!(
+        Network::inspect_invite(&pair.a.network().invite())?,
+        (saved.id.clone(), "Desk".into())
+    );
+    pair.b.decide(first, true)?;
+    wait_for(&pair.a, first, Phase::Complete).await?;
+    let second = pair.send()?;
+    let next = wait_for(&pair.b, second, Phase::Offered).await?;
+    assert_eq!(next.peer, "Desk");
+    let peer = pair
+        .b
+        .network()
+        .peers()
+        .into_iter()
+        .find(|p| p.id == saved.id)
+        .unwrap();
+    assert!(peer.saved && peer.name == "Desk" && peer.kind.as_deref() == Some("laptop"));
+    pair.b.decide(second, false)?;
+    pair.stop().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn consent_cancel_and_empty_file() -> Result<()> {
     let pair = Pair::start().await?;
     let dir = pair.dir.path();

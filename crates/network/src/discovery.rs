@@ -3,19 +3,24 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use iroh::{Endpoint, address_lookup::UserData};
+use iroh::Endpoint;
+use tokio::sync::watch;
 
 #[cfg(not(target_os = "ios"))]
 use futures_util::StreamExt;
 #[cfg(not(target_os = "ios"))]
-use iroh::{
-    TransportAddr, Watcher,
-    address_lookup::{AddressLookup, EndpointData},
-};
+use iroh::{EndpointId, Watcher};
 #[cfg(not(target_os = "ios"))]
-use iroh_mdns_address_lookup::{DiscoveryEvent, MdnsAddressLookup};
+use swarm_discovery::{Discoverer, IpClass};
 
-use crate::contacts::{AddressBook, Contact};
+use crate::{
+    Profile,
+    contacts::{AddressBook, Contact},
+};
+
+const NAME: &str = "user-data";
+const PROOF: &str = "parcel-profile";
+type Announcement = watch::Receiver<Profile>;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(super) mod bonjour;
@@ -56,58 +61,95 @@ pub fn local_hints(endpoint: &Endpoint) -> Vec<SocketAddr> {
 #[cfg(target_os = "ios")]
 pub async fn start(
     endpoint: &Endpoint,
-    name: Option<UserData>,
+    profile: Option<Announcement>,
     book: Arc<Mutex<AddressBook>>,
 ) -> bool {
-    bonjour::start(endpoint, name, book)
+    bonjour::start(endpoint, profile, book)
 }
 
 #[cfg(not(target_os = "ios"))]
 pub async fn start(
     endpoint: &Endpoint,
-    name: Option<UserData>,
+    profile: Option<Announcement>,
     book: Arc<Mutex<AddressBook>>,
 ) -> bool {
-    let Ok(mdns) = MdnsAddressLookup::builder()
-        .service_name(if cfg!(test) {
-            "parcel-test-v1"
-        } else {
-            "parcel-v1"
+    let own = endpoint.id();
+    let instance = data_encoding::BASE32_NOPAD
+        .encode(own.as_bytes())
+        .to_ascii_lowercase();
+    let service = if cfg!(test) {
+        "parcel-test-v1"
+    } else {
+        "parcel-v1"
+    };
+    let contacts = book.clone();
+    // Use iroh's mDNS backend directly so legacy clients still see plain user-data.
+    let Ok(mdns) = Discoverer::new_interactive(service.to_string(), instance)
+        .with_ip_class(IpClass::Auto)
+        .with_callback(move |id, peer| {
+            let Ok(id) = id.parse::<EndpointId>() else {
+                return;
+            };
+            if id == own {
+                return;
+            }
+            if peer.is_expiry() {
+                contacts.lock().unwrap().expire(id);
+                return;
+            }
+            let Some(Some(name)) = peer.txt_attribute(NAME) else {
+                return;
+            };
+            let hints = peer
+                .addrs()
+                .iter()
+                .map(|(ip, port)| SocketAddr::new(*ip, *port))
+                .filter(local)
+                .take(MAX_HINTS)
+                .collect();
+            let mut book = contacts.lock().unwrap();
+            book.observe(
+                id,
+                Contact {
+                    name: name.to_owned(),
+                    hints,
+                },
+            );
+            if let Some(Some(proof)) = peer.txt_attribute(PROOF) {
+                book.observe_profile(id, name, proof);
+            }
         })
-        .advertise(name.is_some())
-        .build(endpoint.id())
+        .spawn(&tokio::runtime::Handle::current())
     else {
         #[cfg(target_os = "macos")]
-        return bonjour::start(endpoint, name, book);
+        return bonjour::start(endpoint, profile, book);
         #[cfg(not(target_os = "macos"))]
         return false;
     };
     // Bonjour can return the SRV and TXT records as additionals, which swarm-discovery skips.
     #[cfg(target_os = "macos")]
-    let _ = bonjour::start(endpoint, None, book.clone());
-    let mut events = mdns.subscribe().await;
+    let _ = bonjour::start(endpoint, None, book);
     let mut addrs = endpoint.watch_addr().stream();
-    // Attach the display name only to LAN announcements, never to public records.
+    let key = endpoint.secret_key().clone();
     tokio::spawn(endpoint.closed().run_until(async move {
+        let Some(mut profile) = profile else {
+            return std::future::pending().await;
+        };
         loop {
             tokio::select! {
                 Some(addr) = addrs.next() => {
-                    let Some(name) = &name else { continue; };
-                    let hints = addr.ip_addrs().copied().filter(local).take(MAX_HINTS);
-                    let data = EndpointData::from_iter(hints.map(TransportAddr::Ip));
-                    mdns.publish(&data.with_user_data(name.clone()));
-                }
-                event = events.next() => match event {
-                    Some(DiscoveryEvent::Discovered { endpoint_info, .. }) => {
-                        let Some(name) = endpoint_info.user_data() else { continue; };
-                        let hints = endpoint_info.ip_addrs().copied().filter(local).take(MAX_HINTS).collect();
-                        book.lock().unwrap().observe(endpoint_info.endpoint_id, Contact { name: name.to_string(), hints });
+                    mdns.remove_all();
+                    let mut ports = std::collections::BTreeMap::<_, Vec<_>>::new();
+                    for hint in addr.ip_addrs().copied().filter(local).take(MAX_HINTS) {
+                        ports.entry(hint.port()).or_default().push(hint.ip());
                     }
-                    Some(DiscoveryEvent::Expired { endpoint_id }) => book.lock().unwrap().expire(endpoint_id),
-                    Some(_) => {},
-                    None => break,
+                    for (port, ips) in ports {mdns.add(port, ips);}
                 }
+                changed = profile.changed() => if changed.is_err() {break},
             }
+            let current = profile.borrow_and_update();
+            let _ = mdns.set_txt_attribute(NAME.to_string(), Some(current.name.clone()));
+            let _ = mdns.set_txt_attribute(PROOF.to_string(), Some(current.proof(&key)));
         }
     }));
     true
@@ -134,6 +176,21 @@ mod tests {
                 .iter()
                 .any(|p| p.nearby && p.id == b.id() && p.name == "Bravo")
             {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await?;
+        a.add(&b.invite())?;
+        b.set_kind("tablet")?;
+        b.set_name("Desk")?;
+        timeout(Duration::from_secs(8), async {
+            while !a.peers().iter().any(|p| {
+                p.id == b.id()
+                    && p.nearby
+                    && p.saved
+                    && p.name == "Desk"
+                    && p.kind.as_deref() == Some("tablet")
+            }) {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         })

@@ -13,14 +13,14 @@ use iroh::{EndpointId, SecretKey, Signature};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
-use crate::{Peer, direct, discovery, valid_name};
+use crate::{Peer, Profile, direct, discovery, profile::valid_kind, valid_name};
 
 const PREFIX: &str = "parcel1-";
 const DIRECT_PREFIX: &str = "parcel-direct1-";
 const DIRECT_TTL: Duration = Duration::from_secs(300);
 pub(super) const MAX_PEERS: usize = 128;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Contact {
     pub name: String,
     pub hints: Vec<SocketAddr>,
@@ -80,10 +80,12 @@ impl Contact {
 }
 
 type Contacts = BTreeMap<EndpointId, Contact>;
+type Profiles = BTreeMap<EndpointId, (u64, Option<String>)>;
 
 pub struct AddressBook {
     dir: PathBuf,
     saved: Contacts,
+    profiles: Profiles,
     nearby: Contacts,
     changes: tokio::sync::watch::Sender<()>,
     direct: BTreeMap<EndpointId, (SocketAddr, Instant)>,
@@ -94,22 +96,32 @@ impl AddressBook {
         fs::create_dir_all(dir)?;
         let key = identity(dir)?;
         let path = dir.join("devices");
-        let saved = if path.try_exists()? {
+        let (saved, profiles) = if path.try_exists()? {
             ensure!(fs::metadata(&path)?.len() <= 65536, "Invalid device list");
-            let entries: Contacts = postcard::from_bytes(&fs::read(path)?)?;
+            let bytes = fs::read(path)?;
+            let (entries, extra) = postcard::take_from_bytes::<Contacts>(&bytes)?;
             ensure!(
                 entries.len() <= MAX_PEERS && entries.values().all(Contact::valid_saved),
                 "Invalid device list"
             );
-            entries
+            let mut profiles = if extra.is_empty() {
+                Profiles::new()
+            } else {
+                postcard::from_bytes(extra)?
+            };
+            profiles.retain(|id, (_, kind)| {
+                entries.contains_key(id) && kind.as_deref().is_none_or(valid_kind)
+            });
+            (entries, profiles)
         } else {
-            Contacts::new()
+            (Contacts::new(), Profiles::new())
         };
         Ok((
             key,
             Self {
                 dir: dir.to_owned(),
                 saved,
+                profiles,
                 nearby: Contacts::new(),
                 changes: tokio::sync::watch::Sender::default(),
                 direct: BTreeMap::new(),
@@ -126,13 +138,56 @@ impl AddressBook {
             && !contact.hints.is_empty()
             && (self.nearby.len() < MAX_PEERS || self.nearby.contains_key(&id))
         {
+            if self.nearby.get(&id) == Some(&contact) {
+                return;
+            }
             self.nearby.insert(id, contact);
             self.changes.send_replace(());
         }
     }
 
+    pub fn observe_profile(&mut self, id: EndpointId, name: &str, proof: &str) {
+        let previous = self.profiles.get(&id).map_or(0, |p| p.0);
+        if self.nearby.contains_key(&id)
+            && let Some(profile) = Profile::verify(id, name, proof, previous)
+        {
+            self.apply_profile(id, name, (profile.revision, profile.kind));
+        }
+    }
+
+    pub fn record_sender(&mut self, id: EndpointId, name: &str, kind: Option<&str>) {
+        if !self.saved.contains_key(&id) && !self.nearby.contains_key(&id) {
+            return;
+        }
+        let mut metadata = self.profiles.get(&id).cloned().unwrap_or_default();
+        if let Some(kind) = kind {
+            metadata.1 = Some(kind.to_owned());
+        }
+        self.apply_profile(id, name, metadata);
+    }
+
+    fn apply_profile(&mut self, id: EndpointId, name: &str, metadata: (u64, Option<String>)) {
+        if let Some(nearby) = self.nearby.get_mut(&id) {
+            nearby.name = name.to_owned();
+        }
+        let changed = self.profiles.get(&id) != Some(&metadata);
+        if changed {
+            self.profiles.insert(id, metadata);
+        }
+        if let Some(saved) = self.saved.get(&id)
+            && (changed || saved.name != name)
+        {
+            let mut updated = self.saved.clone();
+            updated.get_mut(&id).unwrap().name = name.to_owned();
+            let _ = self.commit(updated);
+        }
+    }
+
     pub fn expire(&mut self, id: EndpointId) {
         self.nearby.remove(&id);
+        if !self.saved.contains_key(&id) {
+            self.profiles.remove(&id);
+        }
     }
 
     pub fn remember_direct(&mut self, id: EndpointId, addr: SocketAddr) {
@@ -187,6 +242,7 @@ impl AddressBook {
         Peer {
             id: id.to_string(),
             name: saved.or(nearby).unwrap().name.clone(),
+            kind: self.profiles.get(&id).and_then(|p| p.1.clone()),
             nearby: nearby.is_some(),
             saved: saved.is_some(),
         }
@@ -208,13 +264,22 @@ impl AddressBook {
         let mut updated = self.saved.clone();
         updated.remove(&id);
         self.commit(updated)?;
+        if !self.nearby.contains_key(&id) {
+            self.profiles.remove(&id);
+        }
         self.direct.remove(&id);
         Ok(())
     }
 
     fn commit(&mut self, updated: Contacts) -> Result<()> {
         let mut tmp = NamedTempFile::new_in(&self.dir)?;
-        tmp.write_all(&postcard::to_allocvec(&updated)?)?;
+        // Older clients read the contacts prefix and ignore the optional profile map.
+        let profiles: BTreeMap<_, _> = self
+            .profiles
+            .iter()
+            .filter(|(id, _)| updated.contains_key(*id))
+            .collect();
+        tmp.write_all(&postcard::to_allocvec(&(&updated, profiles))?)?;
         tmp.as_file().sync_all()?;
         tmp.persist(self.dir.join("devices"))?;
         self.saved = updated;
@@ -357,6 +422,49 @@ mod tests {
         book.expire(id);
         assert!(!book.peers()[0].nearby);
         assert!(book.peers()[0].saved);
+        Ok(())
+    }
+
+    #[test]
+    fn only_newer_signed_profiles_can_rename_a_saved_peer() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let key = SecretKey::generate();
+        let id = key.public();
+        let contact = Contact {
+            name: "Old".into(),
+            hints: vec!["10.0.0.1:2222".parse()?],
+        };
+        let path = dir.path().join("devices");
+        fs::write(
+            &path,
+            postcard::to_allocvec(&Contacts::from([(id, contact.clone())]))?,
+        )?;
+        let (_, mut book) = AddressBook::open(dir.path())?;
+        book.observe(id, contact.clone());
+        let profile = Profile {
+            name: "Camera".into(),
+            kind: Some("tablet".into()),
+            revision: 2,
+        };
+        let proof = profile.proof(&key);
+        book.observe_profile(id, "Forged", &proof);
+        book.observe_profile(id, "Camera", &profile.proof(&SecretKey::generate()));
+        assert_eq!(book.peers()[0].name, "Old");
+        book.observe_profile(id, "Camera", &proof);
+        let legacy: Contacts = postcard::from_bytes(&fs::read(&path)?)?;
+        assert_eq!(legacy[&id].name, "Camera");
+        let (_, mut book) = AddressBook::open(dir.path())?;
+        book.observe(id, contact);
+        let stale = Profile {
+            name: "Old".into(),
+            kind: None,
+            revision: 1,
+        };
+        book.observe_profile(id, "Old", &stale.proof(&key));
+        let peer = book.peer(id);
+        assert_eq!(peer.name, "Camera");
+        assert_eq!(peer.kind.as_deref(), Some("tablet"));
+        assert!(peer.saved && peer.nearby);
         Ok(())
     }
 

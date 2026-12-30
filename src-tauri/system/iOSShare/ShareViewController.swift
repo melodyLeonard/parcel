@@ -75,6 +75,7 @@ private struct Attachment {
 
 private struct Peer: Decodable, Identifiable {
     let id, name: String
+    let kind: String?
     let nearby: Bool
 }
 
@@ -332,7 +333,7 @@ private struct DeviceButton: View {
     @Environment(\.colorScheme) private var scheme
 
     private var glyph: (symbol: String, color: Color) {
-        let name = peer.name.lowercased()
+        let name = peer.kind ?? peer.name.lowercased()
         if ["ipad", "tablet", "galaxy tab"].contains(where: name.contains) {
             return ("ipad", scheme == .dark ? .orange : Color(red: 0.84, green: 0.32, blue: 0.04))
         }

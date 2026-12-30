@@ -13,15 +13,17 @@ For a group, choose the file or folder first, select up to four devices, then pr
 The examples use sample files, devices, speeds and a nonfunctional QR code.
 
 <details>
-<summary>Find a device or pair by QR code</summary>
+<summary>Find, pair or rename a device</summary>
 
 ![Discovery on a phone](docs/screens/02-discovery.webp)
 
 ① Open Parcel on both devices. ② If discovery is unavailable, allow local network access or add an invite.
 
-![Exchange an invite on iPad](docs/screens/03-invites.webp)
+![Pair or rename a device](docs/screens/03-invites.webp)
 
-① Show your code. ② Scan a code. ③ Choose one from Photos. ④ Import a QR image. ⑤ Copy your invite. ⑥ Expand Saved devices to forget a device.
+Tap **+** to ① show your code, ② scan, ③ choose from Photos, ④ import a QR image, ⑤ copy your invite or ⑥ forget a saved device.
+
+To rename this device in Parcel, ⑦ tap the pencil, ⑧ enter a name or restore the default, then ⑨ save.
 
 ![Confirm a device](docs/screens/04-confirm.webp)
 

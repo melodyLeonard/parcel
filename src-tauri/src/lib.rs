@@ -3,10 +3,13 @@ mod actions;
 mod android;
 #[cfg(target_vendor = "apple")]
 mod apple;
+#[cfg(any(target_os = "ios", test))]
+mod apple_model;
 #[cfg(not(target_os = "android"))]
 mod folders;
 #[cfg(target_vendor = "apple")]
 mod members;
+mod naming;
 mod previews;
 mod qr;
 #[cfg(target_vendor = "apple")]
@@ -27,8 +30,8 @@ use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 type FolderJobs = std::collections::BTreeMap<String, Option<tokio::sync::oneshot::Sender<()>>>;
 
 struct Device {
-    #[cfg(target_os = "ios")]
     state_dir: PathBuf,
+    default_name: String,
     service: Service,
     outgoing: previews::Outgoing,
     packing: Mutex<FolderJobs>,
@@ -41,6 +44,7 @@ struct Snapshot {
     max_recipients: usize,
     id: String,
     name: String,
+    default_name: String,
     invite: String,
     discovery: bool,
     mobile: bool,
@@ -82,7 +86,7 @@ fn snapshot(device: State<Device>, _app: AppHandle) -> Snapshot {
     let inbox = device.service.inbox();
     #[cfg(target_os = "ios")]
     let inbox_label = if inbox.ends_with("Documents/Downloads") {
-        let model = if net.name().contains("iPad") {
+        let model = if net.kind().as_deref() == Some("tablet") {
             "iPad"
         } else {
             "iPhone"
@@ -114,7 +118,8 @@ fn snapshot(device: State<Device>, _app: AppHandle) -> Snapshot {
             .unwrap()
             .preview(),
         id: net.id(),
-        name: net.name().into(),
+        name: net.name(),
+        default_name: device.default_name.clone(),
         invite: net.invite(),
         discovery: net.can_discover(),
         mobile: cfg!(mobile),
@@ -379,31 +384,15 @@ async fn choose_folder(_app: AppHandle, _device: State<'_, Device>) -> Result<()
     Ok(())
 }
 
-#[cfg(target_os = "ios")]
-fn device_name(_: &AppHandle) -> String {
-    let mut sys = std::mem::MaybeUninit::<libc::utsname>::uninit();
-    if unsafe { libc::uname(sys.as_mut_ptr()) } == 0 {
-        let sys = unsafe { sys.assume_init() };
-        let model = unsafe { std::ffi::CStr::from_ptr(sys.machine.as_ptr()) };
-        if matches!(model.to_bytes(), b"iPad15,7" | b"iPad15,8") {
-            return "iPad (A16)".into();
-        }
-    }
-    let main = objc2::MainThreadMarker::new().expect("UIKit main thread");
-    objc2_ui_kit::UIDevice::currentDevice(main)
-        .name()
-        .to_string()
-}
-
-#[cfg(not(target_os = "ios"))]
-fn device_name(_app: &AppHandle) -> String {
-    #[cfg(target_os = "android")]
-    if let Ok(name) = android::name(_app) {
-        if !name.is_empty() && name.len() <= 96 {
-            return name;
-        }
-    }
-    parcel_core::device_name()
+#[tauri::command]
+fn rename_device(device: State<Device>, name: String) -> Result<String, String> {
+    let name = name.trim();
+    naming::save(&device.state_dir, name, &device.default_name).map_err(message)?;
+    let net = device.service.network();
+    net.set_name(name).map_err(message)?;
+    #[cfg(target_os = "ios")]
+    apple::share_contacts(&device.state_dir, &device.service);
+    Ok(net.name())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -433,13 +422,16 @@ pub fn run() {
             #[cfg(target_os = "android")]
             let inbox = state.join("Received");
             let local = std::env::var_os("PARCEL_LOCAL_ONLY").is_some();
+            let (default_name, kind) = naming::system(app.handle());
+            let name = naming::load(&state, &default_name);
             let service = tauri::async_runtime::block_on(Service::start_with_history(
                 &state,
                 &inbox,
-                &device_name(app.handle()),
+                &name,
                 local,
                 &local_inboxes,
             ))?;
+            service.network().set_kind(kind)?;
             #[cfg(target_os = "ios")]
             service.enable_folder_extraction();
             if std::env::var_os("PARCEL_PRINT_INVITE").is_some() {
@@ -458,8 +450,8 @@ pub fn run() {
             apple::share_contacts(&state, &service);
             app.manage(Mutex::new(share::Selection::default()));
             app.manage(Device {
-                #[cfg(target_os = "ios")]
                 state_dir: state,
+                default_name,
                 service,
                 outgoing: Default::default(),
                 packing: Default::default(),
@@ -487,6 +479,7 @@ pub fn run() {
             qr::invite_qr,
             qr::import_invite_qr,
             qr::preview_invite,
+            rename_device,
             copy_invite,
             add_device,
             forget,

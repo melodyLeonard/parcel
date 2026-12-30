@@ -84,8 +84,9 @@ impl Service {
         session::connected(&conn, job, net.mode(), async {
             let (mut tx, mut rx) = conn.open_bi().await?;
             tx.write_u16(REQUEST).await?;
-            tx.write_u8(net.name().len() as u8).await?;
-            tx.write_all(net.name().as_bytes()).await?;
+            let name = net.name();
+            tx.write_u8(name.len() as u8).await?;
+            tx.write_all(name.as_bytes()).await?;
             require_direct(&conn).await?;
             net.remember_direct(&conn);
             job.phase(Phase::Waiting);
@@ -127,16 +128,11 @@ impl Service {
         .await??;
         require_direct(conn).await?;
         let id = conn.remote_id().to_string();
-        let peer = net
-            .peers()
-            .into_iter()
-            .find(|p| p.id == id && p.saved)
-            .map(|p| p.name)
-            .unwrap_or(name);
+        net.record_sender(conn, &name, None);
         let (answer, decision) = oneshot::channel();
         let job = self.track(
             id,
-            peer,
+            name,
             TITLE.into(),
             wan_probe::MAX_BYTES,
             Some(answer),

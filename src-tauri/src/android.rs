@@ -99,6 +99,11 @@ fn invoke<T: serde::de::DeserializeOwned>(
     Ok(handle.run_mobile_plugin(command, BTreeMap::from([("path", path)]))?)
 }
 
+pub fn is_tablet(app: &AppHandle) -> bool {
+    let AndroidFiles(handle) = app.state::<AndroidFiles>().inner();
+    handle.run_mobile_plugin("isTablet", ()).unwrap_or(false)
+}
+
 pub fn name(app: &AppHandle) -> anyhow::Result<String> {
     let AndroidFiles(handle) = app.state::<AndroidFiles>().inner();
     let units: Vec<u16> = handle.run_mobile_plugin("deviceName", ())?;

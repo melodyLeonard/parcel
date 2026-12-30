@@ -1,33 +1,38 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use astro_dnssd::{
-    BrowseError, DNSServiceBuilder, Service, ServiceBrowserBuilder, ServiceEventType,
+    BrowseError, DNSServiceBuilder, Service, ServiceBrowserBuilder, ServiceEventType, TxtQuery,
+    TxtQueryBuilder,
 };
 use data_encoding::BASE32_NOPAD;
 use futures_util::FutureExt;
-use iroh::{Endpoint, EndpointId, address_lookup::UserData};
+use iroh::{Endpoint, EndpointId, SecretKey};
 
-use super::{AddressBook, Contact, MAX_HINTS, local};
+use super::{AddressBook, Announcement, Contact, MAX_HINTS, NAME, PROOF, Profile, local};
 
 const TYPE: &str = if cfg!(test) {
     "_parcel-test-v1._udp"
 } else {
     "_parcel-v1._udp"
 };
-const NAME: &str = "user-data";
+type Seen = BTreeMap<EndpointId, Option<TxtQuery>>;
 const V6_PORT: &str = "port6";
 
-pub fn start(endpoint: &Endpoint, name: Option<UserData>, book: Arc<Mutex<AddressBook>>) -> bool {
-    start_on(endpoint, name, book, None)
+pub fn start(
+    endpoint: &Endpoint,
+    profile: Option<Announcement>,
+    book: Arc<Mutex<AddressBook>>,
+) -> bool {
+    start_on(endpoint, profile, book, None)
 }
 
 pub(crate) fn start_on(
     endpoint: &Endpoint,
-    name: Option<UserData>,
+    profile: Option<Announcement>,
     book: Arc<Mutex<AddressBook>>,
     usb_index: Option<u32>,
 ) -> bool {
@@ -42,20 +47,49 @@ pub(crate) fn start_on(
         .into_iter()
         .find(|a| a.is_ipv6())
         .map_or(0, |a| a.port());
-    let name = name.filter(|_| port != 0);
-    let native_only = cfg!(target_os = "macos") && name.is_none();
+    let mut profile = profile.filter(|_| port != 0);
+    let key = endpoint.secret_key().clone();
+    let native_only = cfg!(target_os = "macos") && profile.is_none();
     let mut closed = Box::pin(endpoint.closed());
     std::thread::Builder::new()
         .name("parcel-bonjour".into())
         .spawn(move || {
             while closed.as_mut().now_or_never().is_none() {
-                if let Ok((registration, browser)) = browse(own, port, port6, name.as_ref()) {
-                    let mut seen = BTreeSet::new();
+                let txt = profile
+                    .as_mut()
+                    .map(|p| records(&p.borrow_and_update(), &key, port6));
+                if let Ok((mut registration, browser)) = browse(own, port, txt) {
+                    let mut seen = Seen::new();
                     while registration.as_ref().is_none_or(|r| r.is_alive()) {
                         if closed.as_mut().now_or_never().is_some() {
                             return;
                         }
-                        match browser.recv_timeout(Duration::from_millis(500)) {
+                        if let (Some(service), Some(profile)) = (&mut registration, &mut profile)
+                            && profile.has_changed().unwrap_or_default()
+                            && service
+                                .update_txt_record(records(
+                                    &profile.borrow_and_update(),
+                                    &key,
+                                    port6,
+                                ))
+                                .is_err()
+                        {
+                            break;
+                        }
+                        for (id, query) in &mut seen {
+                            let Some(query) = query else { continue };
+                            if let Ok(changes) = query.recv_timeout(Duration::ZERO) {
+                                for change in changes {
+                                    if change.added
+                                        && let (Some(name), Some(proof)) =
+                                            (change.txt.get(NAME), change.txt.get(PROOF))
+                                    {
+                                        book.lock().unwrap().observe_profile(*id, name, proof);
+                                    }
+                                }
+                            }
+                        }
+                        match browser.recv_timeout(Duration::from_millis(250)) {
                             Ok(service) => {
                                 update(service, own, &book, native_only, &mut seen, usb_index)
                             }
@@ -63,7 +97,7 @@ pub(crate) fn start_on(
                             Err(_) => break,
                         }
                     }
-                    for id in seen {
+                    for id in seen.into_keys() {
                         book.lock().unwrap().expire(id);
                     }
                 }
@@ -73,11 +107,19 @@ pub(crate) fn start_on(
         .is_ok()
 }
 
+fn records(profile: &Profile, key: &SecretKey, port6: u16) -> HashMap<String, String> {
+    HashMap::from([
+        (NAME.to_owned(), profile.name.clone()),
+        (PROOF.to_owned(), profile.proof(key)),
+        ("native".to_owned(), "1".to_owned()),
+        (V6_PORT.to_owned(), port6.to_string()),
+    ])
+}
+
 fn browse(
     own: EndpointId,
     port: u16,
-    port6: u16,
-    name: Option<&UserData>,
+    txt: Option<HashMap<String, String>>,
 ) -> anyhow::Result<(
     Option<astro_dnssd::RegisteredDnsService>,
     astro_dnssd::ServiceBrowser,
@@ -85,14 +127,12 @@ fn browse(
     let browser = ServiceBrowserBuilder::new(TYPE)
         .with_domain("local.")
         .browse()?;
-    let registration = name
-        .map(|name| {
+    let registration = txt
+        .map(|txt| {
             let instance = BASE32_NOPAD.encode(own.as_bytes()).to_ascii_lowercase();
             DNSServiceBuilder::new(TYPE, port)
                 .with_name(&instance)
-                .with_key_value(NAME.into(), name.to_string())
-                .with_key_value("native".into(), "1".into())
-                .with_key_value(V6_PORT.into(), port6.to_string())
+                .with_txt_record(txt)
                 .register()
         })
         .transpose()?;
@@ -104,7 +144,7 @@ fn update(
     own: EndpointId,
     book: &Mutex<AddressBook>,
     native_only: bool,
-    seen: &mut BTreeSet<EndpointId>,
+    seen: &mut Seen,
     usb_index: Option<u32>,
 ) {
     let Ok(id) = service.name.parse::<EndpointId>() else {
@@ -114,7 +154,7 @@ fn update(
         return;
     }
     if service.event_type == ServiceEventType::Removed {
-        if seen.remove(&id) {
+        if seen.remove(&id).is_some() {
             book.lock().unwrap().expire(id);
         }
         return;
@@ -157,17 +197,22 @@ fn update(
         })
         .take(MAX_HINTS)
         .collect();
-    if hints.is_empty() || seen.len() >= crate::contacts::MAX_PEERS && !seen.contains(&id) {
+    if hints.is_empty() || seen.len() >= crate::contacts::MAX_PEERS && !seen.contains_key(&id) {
         return;
     }
-    seen.insert(id);
-    book.lock().unwrap().observe(
+    seen.entry(id)
+        .or_insert_with(|| TxtQueryBuilder::new(&service.name, TYPE).start().ok());
+    let mut book = book.lock().unwrap();
+    book.observe(
         id,
         Contact {
             name: name.clone(),
             hints,
         },
     );
+    if let Some(proof) = txt.get(PROOF) {
+        book.observe_profile(id, name, proof);
+    }
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -205,7 +250,7 @@ mod tests {
         .await?;
         assert!(start(
             &tablet.endpoint,
-            Some("Tablet".parse()?),
+            Some(tablet.profile.subscribe()),
             tablet.contacts.clone()
         ));
         let until = Instant::now() + Duration::from_secs(18);
@@ -220,6 +265,32 @@ mod tests {
             assert!(Instant::now() < until, "Mac sees {a:?}, Tablet sees {b:?}");
             tokio::time::sleep(Duration::from_millis(150)).await;
         }
+        mac.add(&tablet.invite())?;
+        tablet.add(&mac.invite())?;
+        tablet.set_kind("tablet")?;
+        tablet.set_name("Atlas")?;
+        mac.set_kind("laptop")?;
+        mac.set_name("Scout")?;
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if mac.peers().iter().any(|p| {
+                    p.id == tablet.id() && p.name == "Atlas" && p.kind.as_deref() == Some("tablet")
+                }) && tablet.peers().iter().any(|p| {
+                    p.id == mac.id() && p.name == "Scout" && p.kind.as_deref() == Some("laptop")
+                }) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .with_context(|| {
+            format!(
+                "After rename: Mac sees {:?}, Tablet sees {:?}",
+                mac.peers(),
+                tablet.peers()
+            )
+        })?;
         for (sender, receiver) in [(&mac, &tablet), (&tablet, &mac)] {
             let remote = receiver.id();
             let id = receiver.endpoint.id();
@@ -245,7 +316,7 @@ mod tests {
                 sender.contacts.lock().unwrap().observe(
                     id,
                     Contact {
-                        name: receiver.name().into(),
+                        name: receiver.name(),
                         hints,
                     },
                 );

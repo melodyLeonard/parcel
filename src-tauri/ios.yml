@@ -59,7 +59,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 1.0.0
-        CFBundleVersion: "4"
+        CFBundleVersion: "5"
     entitlements:
       path: parcel-app_iOS/parcel-app_iOS.entitlements
       properties:
@@ -129,7 +129,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: ../../system/iOSShare/Share.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: ../../system/iOSShare/Bridge.h
         MARKETING_VERSION: 1.0.0
-        CURRENT_PROJECT_VERSION: "4"
+        CURRENT_PROJECT_VERSION: "5"
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         OTHER_LDFLAGS: $(inherited) -lparcel_apple_share -lresolv -lc++ -framework Security -framework Network -framework SystemConfiguration
@@ -150,6 +150,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.parcel.transfer.controls
         INFOPLIST_FILE: ../../system/Controls/Info.plist
         MARKETING_VERSION: 1.0.0
-        CURRENT_PROJECT_VERSION: "4"
+        CURRENT_PROJECT_VERSION: "5"
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

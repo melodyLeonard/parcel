@@ -76,6 +76,11 @@ class ParcelFilesPlugin(private val host: Activity) : Plugin(host) {
   }
 
   @Command
+  fun isTablet(invoke: Invoke) {
+    invoke.resolveObject(host.resources.configuration.smallestScreenWidthDp >= 600)
+  }
+
+  @Command
   fun deviceName(invoke: Invoke) {
     val name = runCatching { Settings.Global.getString(resolver, "device_name") }.getOrNull()
     invoke.resolveObject((name?.takeIf { it.isNotBlank() } ?: Build.MODEL).map { it.code })

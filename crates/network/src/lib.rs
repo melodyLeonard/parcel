@@ -4,6 +4,7 @@ mod direct;
 pub use direct::public as public_address;
 mod discovery;
 pub mod helpers;
+mod profile;
 mod transport;
 #[cfg(target_os = "macos")]
 mod usb;
@@ -20,6 +21,7 @@ use serde::Serialize;
 use tokio::time::{Instant, timeout, timeout_at};
 
 use contacts::{AddressBook, Contact};
+use profile::Profile;
 use transport::Deployment;
 
 pub const ALPN: &[u8] = b"parcel/1";
@@ -45,6 +47,7 @@ impl NetworkMode {
 pub struct Peer {
     pub id: String,
     pub name: String,
+    pub kind: Option<String>,
     pub nearby: bool,
     pub saved: bool,
 }
@@ -52,7 +55,7 @@ pub struct Peer {
 #[derive(Clone)]
 pub struct Network {
     pub endpoint: Endpoint,
-    name: String,
+    profile: tokio::sync::watch::Sender<Profile>,
     contacts: Arc<Mutex<AddressBook>>,
     mode: NetworkMode,
     private_relay: Option<RelayUrl>,
@@ -96,8 +99,8 @@ impl Network {
     ) -> Result<Self> {
         let mut net = Self::bind_transport(dir, name, mode, listen, deployment).await?;
         let announce = listen && mode != NetworkMode::InternetOnly;
-        let name = announce.then(|| net.name.parse()).transpose()?;
-        net.discovery = discovery::start(&net.endpoint, name, net.contacts.clone())
+        let profile = announce.then(|| net.profile.subscribe());
+        net.discovery = discovery::start(&net.endpoint, profile, net.contacts.clone())
             .await
             .then(Instant::now);
         Ok(net)
@@ -122,7 +125,7 @@ impl Network {
         };
         Ok(Self {
             endpoint,
-            name: name.to_owned(),
+            profile: Profile::channel(name),
             contacts,
             mode,
             private_relay,
@@ -135,10 +138,6 @@ impl Network {
 
     pub fn id(&self) -> String {
         self.endpoint.id().to_string()
-    }
-
-    pub fn name(&self) -> &str {
-        &self.name
     }
 
     pub fn usb_only(&self) -> bool {
@@ -171,7 +170,7 @@ impl Network {
     pub fn invite(&self) -> String {
         if self.direct_only {
             return Contact {
-                name: self.name.clone(),
+                name: self.name(),
                 hints: self
                     .endpoint
                     .addr()
@@ -189,7 +188,7 @@ impl Network {
             Vec::new()
         };
         Contact {
-            name: self.name.clone(),
+            name: self.name(),
             hints,
         }
         .encode(self.endpoint.id())

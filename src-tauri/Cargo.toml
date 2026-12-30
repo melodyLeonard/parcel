@@ -24,13 +24,13 @@ quircs = "0.10"
 tauri-plugin-fs = "2"
 tokio.workspace = true
 tauri-plugin-clipboard-manager = "2"
+tempfile = "3"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 cap-fs-ext = "4"
 cap-std = "4"
 fs2 = "0.4"
 parcel-torrent = { path = "../crates/torrent" }
-tempfile = "3"
 zip = { version = "9", default-features = false }
 
 [target.'cfg(all(unix, not(target_os = "android")))'.dependencies]

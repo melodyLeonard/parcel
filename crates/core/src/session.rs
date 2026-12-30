@@ -58,6 +58,8 @@ fn capabilities(conn: &Connection, size: u64, mode: NetworkMode) -> u8 {
 #[derive(Serialize, Deserialize)]
 struct Offer {
     sender: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sender_kind: Option<String>,
     #[serde(default)]
     folder: bool,
     #[serde(default)]
@@ -208,7 +210,8 @@ impl Service {
             let (mut tx, mut rx) = conn.open_bi().await?;
             let usb = self.network().usb_only();
             let offer = Offer {
-                sender: self.0.net.name().into(),
+                sender: self.0.net.name(),
+                sender_kind: self.0.net.kind(),
                 folder: info.folder,
                 features: if usb {
                     CONTROL | BULK
@@ -523,14 +526,10 @@ impl Service {
             crate::apple_trials::validate(conn, offer.size)?;
         }
         let peer_id = conn.remote_id().to_string();
-        let peer = self
-            .0
+        self.0
             .net
-            .peers()
-            .into_iter()
-            .find(|p| p.id == peer_id && p.saved)
-            .map(|p| p.name)
-            .unwrap_or_else(|| offer.sender.clone());
+            .record_sender(conn, &offer.sender, offer.sender_kind.as_deref());
+        let peer = offer.sender.clone();
         let (answer, decision) = oneshot::channel();
         #[cfg(target_vendor = "apple")]
         let extract = offer.folder

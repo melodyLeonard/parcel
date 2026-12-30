@@ -236,7 +236,7 @@ impl crate::Network {
             .await?;
         Ok(Self {
             endpoint,
-            name: name.into(),
+            profile: crate::Profile::channel(name),
             contacts: std::sync::Arc::new(std::sync::Mutex::new(book)),
             mode,
             private_relay: None,
@@ -474,7 +474,7 @@ mod tests {
             .await?;
         Ok(Network {
             endpoint,
-            name: name.into(),
+            profile: crate::Profile::channel(name),
             contacts: std::sync::Arc::new(std::sync::Mutex::new(book)),
             mode: NetworkMode::Automatic,
             private_relay: Some(url.clone()),
@@ -536,7 +536,7 @@ mod tests {
             sender.contacts.lock().unwrap().observe(
                 ids[1],
                 crate::Contact {
-                    name: receiver.name().into(),
+                    name: receiver.name(),
                     hints: vec![sink.local_addr()?],
                 },
             );

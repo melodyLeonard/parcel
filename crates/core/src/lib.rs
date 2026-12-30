@@ -32,7 +32,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use pangolin::Node;
-pub use parcel_network::{Network, NetworkMode, Peer};
+pub use parcel_network::{Network, NetworkMode, Peer, valid_name};
 use parking_lot::Mutex;
 use serde::Serialize;
 use tokio::{

@@ -16,14 +16,18 @@ import WebKit
           {id:'003344bb', name:'MacBook Air', nearby:false, saved:true}
         ];
         const snapshot = {
-          id:'abcdef12', name:'Test Mac', peers, transfers:[], packing:[],
+          id:'abcdef12', name:'Test Mac', default_name:'Test Mac', peers, transfers:[], packing:[],
           mobile:true, discovery:true, can_scan_qr:true, can_send_folder:true
         };
-        const sent = [], decisions = [], opened = [], deleted = [], seeded = [], revoked = [];
+        const sent = [], decisions = [], opened = [], deleted = [], seeded = [], revoked = [], renamed = [];
         window.__TAURI__ = {core:{invoke:async (cmd, args) => {
           switch (cmd) {
             case 'snapshot': return structuredClone(snapshot);
-            case 'invite_qr': return [[true,false],[false,true]];
+            case 'invite_qr': return [[snapshot.name === snapshot.default_name,false],[false,true]];
+            case 'rename_device':
+              renamed.push(args.name);
+              snapshot.name = args.name || snapshot.default_name;
+              return snapshot.name;
             case 'scan_invite_qr': return 'test-invite';
             case 'preview_invite': return ['ffeeddcc','Test phone'];
             case 'open_file': return opened.push(args.id);
@@ -102,6 +106,44 @@ import WebKit
 
         el('#add').click();
         await waitFor('#qr:not([hidden])');
+        const originalCode = el('#qr').toDataURL();
+        const nameInput = el('#device-name');
+        const enterName = name => {
+          nameInput.value = name;
+          nameInput.dispatchEvent(new Event('input', {bubbles:true}));
+        };
+        el('#rename-device').click();
+        check(nameInput.offsetWidth && nameInput.value === snapshot.name, 'Missing current device name');
+        enterName('Discarded name');
+        el('#name-cancel').click();
+        check(!renamed.length && !nameInput.offsetWidth && el('#name').textContent === snapshot.default_name,
+              'Cancelling a rename changed the device name');
+        el('#rename-device').click();
+        check(nameInput.value === snapshot.default_name, 'Cancelled name was kept');
+        enterName('📦'.repeat(24));
+        check(!el('#name-save').disabled, 'A 96-byte name must be allowed');
+        enterName('📦'.repeat(25));
+        el('#name-save').click();
+        check(!renamed.length && el('#name-save').disabled && nameInput.getAttribute('aria-invalid') === 'true',
+              'A name over 96 UTF-8 bytes must be flagged before saving');
+        const alias = 'Río Studio';
+        enterName('  ' + alias + '  ');
+        el('#name-save').click();
+        await waitFor('#name-form[hidden]');
+        await waitFor('#qr:not([hidden])');
+        check(renamed.length === 1 && renamed[0] === alias && el('#name').textContent === alias &&
+              el('#rename-device').innerText.includes(alias) && el('#identity').getAttribute('aria-label').includes(alias),
+              'Saved name missing from the header or invite');
+        check(el('#qr').toDataURL() !== originalCode, 'QR code still advertises the old name');
+        el('#rename-device').click();
+        check(nameInput.value === alias && el('#name-default').offsetWidth, 'Missing system name option');
+        el('#name-default').click();
+        check(nameInput.value === snapshot.default_name && renamed.length === 1, 'Reset must wait for Save');
+        el('#name-save').click();
+        await waitFor('#name-form[hidden]');
+        await waitFor('#qr:not([hidden])');
+        check(renamed.length === 2 && el('#name').textContent === snapshot.default_name &&
+              el('#qr').toDataURL() === originalCode, 'Reset did not restore the default name and QR code');
         check(!el('#saved').open && !el('#saved').hidden, 'Expected collapsed saved devices');
         el('#saved summary').click();
         check(el('#saved[open]').innerText.includes('MacBook Air'), 'Missing saved device');
@@ -130,6 +172,7 @@ import WebKit
         check(decisions.length === 1 && decisions[0].id === 42 && decisions[0].accept === false,
               'Wrong transfer decision');
 
+        Object.assign(peers[0], {name:'Bluebird', kind:'iphone'});
         snapshot.transfers = peers.map(({name, id}, i) => ({
           id: i + 1, file:'Sky.mov', peer:name, peer_id:id, phase:'transferring', can_pause:true,
           size:20000000, bytes:(i + 1) * 5000000, elapsed_ms:10000, route:i ? 'Relay QUIC' : 'Apple direct TLS'
@@ -144,6 +187,8 @@ import WebKit
               'Unexpected device grid');
         const art = cards.map(card => card.querySelector('img.device-art'));
         await Promise.all(art.map(image => image.decode()));
+        check(cards[0].innerText.includes('Bluebird') && /\/iphone(-dark)?\.svg$/.test(art[0].currentSrc),
+              'Renamed active iPhone lost its device illustration');
         check(art.every(image => image.offsetWidth && image.offsetHeight) &&
               new Set(art.map(image => image.currentSrc)).size === cards.length, 'Missing device illustration');
         check(cards.filter(card => card.classList.contains('busy')).length === 2,

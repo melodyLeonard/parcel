@@ -247,7 +247,7 @@ impl Network {
                 .then(Instant::now);
         Ok(Self {
             endpoint,
-            name: name.into(),
+            profile: crate::Profile::channel(name),
             contacts,
             mode,
             private_relay: None,

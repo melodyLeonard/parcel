@@ -441,13 +441,21 @@ dialog .offer .meta { display: block; }
   background: var(--paper);
   z-index: -1;
 }
-#qr:not([hidden]) ~ .invite-card { margin-top: 30px; }
+#qr:not([hidden]) ~ .invite-card { margin-top: 18px; }
 .scan-guide { font-size: 14px; margin-top: 3px; }
 #qr[hidden] ~ .scan-guide { display: none; }
 .invite-card, .invite-row, .qr-actions { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.invite-card { font-size: 14px; }
+.invite-card { font-size: 14px; width: 100%; margin-bottom: -10px; }
+.invite-card svg { color: var(--blue); width: 16px; height: 16px; flex: none; }
+#name-form { margin-top: 30px; }
+#name-form .invite-row { gap: 8px; }
+#name-form input { padding: 0 12px; }
+#name-form input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+#name-form:not([hidden]) ~ .scan-guide { display: none; }
+#name-hint { margin-top: 8px; font-size: 14px; }
+#name-default { font-size: 14px; color: var(--blue); overflow-wrap: anywhere; }
 #my-device { overflow-wrap: anywhere; }
-#my-id { font-size: 13px; color: var(--muted); }
+#my-id { font-size: 13px; color: var(--muted); flex: none; }
 #my-id::before { content: "·"; margin-right: 9px; }
 .pair-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; align-items: center; }
 .qr-actions { gap: 8px; }
