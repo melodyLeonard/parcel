@@ -435,7 +435,7 @@ private struct PickerView: View {
             let inset: CGFloat = proxy.size.width < 355 ? 14 : 20
             VStack(spacing: 0) {
                 HStack(spacing: 9) {
-                    Image("icon").resizable().frame(width: 30, height: 30)
+                    Image(uiImage: UIImage(named: "icon") ?? UIImage()).resizable().frame(width: 30, height: 30)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .accessibilityHidden(true)
                     Text("Parcel").font(.title3.bold()).accessibilityAddTraits(.isHeader)

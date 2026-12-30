@@ -36,6 +36,10 @@ The examples use sample files, devices, speeds and a nonfunctional QR code.
 
 ① Drop directly on a device for one recipient. ② Choose a file first for a group. ③ Select up to four devices. ④ Clear the selection or ⑤ send to the count shown.
 
+![Send from the iOS Share Sheet](docs/screens/22-share-sheet.webp)
+
+In another app, tap **Share → Parcel**. ① Select devices. ② Check the file and size. ③ Tap **Send**.
+
 ![Folders and multiple items](docs/screens/06-preparation.webp)
 
 ① Choose a folder. ② Parcel prepares it for transfer. ③ Cancel preparation. ④ Review multiple shared items. ⑤ Send the batch to one device.
@@ -138,7 +142,7 @@ Check the sender, ID and size. ① Decline. ② Accept. ③ Group offers disclos
 - **iPhone and iPad** · Files → On My iPhone or iPad → Parcel → Downloads, unless you selected another folder
 - **Android** · Downloads → Parcel
 
-On Apple devices, use Share → Parcel from another app. On iPhone and iPad, add **Open Parcel** from Control Center. The Android client accepts files and saves folder archives as ZIP files.
+On Mac, use Share → Parcel in Finder. On iPhone and iPad, add **Open Parcel** from Control Center. The Android client accepts files and saves folder archives as ZIP files.
 
 ## Build
 
