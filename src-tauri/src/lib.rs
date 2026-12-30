@@ -432,7 +432,7 @@ pub fn run() {
                 &local_inboxes,
             ))?;
             service.network().set_kind(kind)?;
-            #[cfg(target_os = "ios")]
+            #[cfg(target_vendor = "apple")]
             service.enable_folder_extraction();
             if std::env::var_os("PARCEL_PRINT_INVITE").is_some() {
                 println!(

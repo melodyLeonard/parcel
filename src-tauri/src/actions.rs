@@ -173,20 +173,31 @@ pub async fn export_file(
         .map_err(message);
     #[cfg(desktop)]
     {
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or("Invalid filename")?
-            .to_owned();
-        let Some(dest) = tokio::task::spawn_blocking(move || {
-            app.dialog().file().set_file_name(name).blocking_save_file()
-        })
-        .await
-        .map_err(message)?
-        else {
-            return Ok(false);
+        #[cfg(target_os = "macos")]
+        let dest = {
+            // The sandbox must also allow the temporary copy in this directory.
+            let Some(folder) = directory(app).await.map_err(message)? else {
+                return Ok(false);
+            };
+            folder.join(path.file_name().ok_or("Invalid filename")?)
         };
-        let dest = dest.into_path().map_err(message)?;
+        #[cfg(not(target_os = "macos"))]
+        let dest = {
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("Invalid filename")?
+                .to_owned();
+            let Some(dest) = tokio::task::spawn_blocking(move || {
+                app.dialog().file().set_file_name(name).blocking_save_file()
+            })
+            .await
+            .map_err(message)?
+            else {
+                return Ok(false);
+            };
+            dest.into_path().map_err(message)?
+        };
         let service = device.service.clone();
         service
             .save_received(id, dest, false)

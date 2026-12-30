@@ -65,12 +65,17 @@ extract Parcel 12.3 "$bundle" "$host" "$tmp/Resources" "$intent"
 slices=()
 for arch in $archs; do
     "$swift" "${flags[@]}" -target "$arch-apple-macos26.0" -module-name ParcelControls \
-        -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
+        -application-extension -gline-tables-only -c \
         -emit-const-values-path "$tmp/ParcelControls.swiftconstvalues" \
-        "$intent" "$src/ParcelControls.swift" -o "$tmp/$arch"
+        "$intent" "$src/ParcelControls.swift" -o "$tmp/$arch.o"
+    "$swift" -sdk "$sdk" -target "$arch-apple-macos26.0" -application-extension \
+        -Xlinker -e -Xlinker _NSExtensionMain "$tmp/$arch.o" -o "$tmp/$arch"
     slices+=("$tmp/$arch")
 done
 xcrun lipo -create "${slices[@]}" -output "$ext/MacOS/ParcelControls"
+if [[ -n ${PARCEL_DSYMS:-} ]]; then
+    xcrun dsymutil "$ext/MacOS/ParcelControls" -o "$PARCEL_DSYMS/ParcelControls.appex.dSYM"
+fi
 extract ParcelControls 26.0 "$bundle.controls" "$ext/MacOS/ParcelControls" \
     "$ext/Resources" "$intent" "$src/ParcelControls.swift"
 
