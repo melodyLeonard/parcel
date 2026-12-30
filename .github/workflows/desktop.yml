@@ -1,0 +1,62 @@
+name: Desktop
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            archive: Parcel-Linux-x64.tar.gz
+          - os: windows-latest
+            archive: Parcel-Windows-x64.zip
+          - os: macos-latest
+            archive: Parcel-macOS-arm64.tar.gz
+    runs-on: ${{ matrix.os }}
+    env:
+      ARCHIVE: ${{ matrix.archive }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - name: Test workspace
+        run: cargo +stable test --locked --release --workspace --features tauri/custom-protocol
+      - name: Test pairing and group transfers in WebKit
+        if: runner.os == 'macOS'
+        run: xcrun swift tests/ParcelUI.swift
+      - name: Build CLI, relay and desktop app
+        run: cargo +stable build --locked --release --workspace --bins --features tauri/custom-protocol
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        run: tar -czf "$ARCHIVE" -C target/release parcel parcel-app parcel-relay
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        run: Compress-Archive -Path target/release/parcel.exe,target/release/parcel-app.exe,target/release/parcel-relay.exe -DestinationPath $env:ARCHIVE
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        run: |
+          npx --yes @tauri-apps/cli@2.13.1 bundle --ci --no-sign --bundles app
+          bash src-tauri/system/Controls/build-macos.sh embed target/release/bundle/macos/Parcel.app
+          bash src-tauri/system/MacShare/build.sh target/release/bundle/macos/Parcel.app/Contents/PlugIns
+          codesign --force --sign - target/release/bundle/macos/Parcel.app
+          codesign --verify --deep --strict target/release/bundle/macos/Parcel.app
+          tar -czf "$ARCHIVE" -C target/release parcel parcel-relay -C bundle/macos Parcel.app
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.ARCHIVE }}
+          archive: false
+          if-no-files-found: error

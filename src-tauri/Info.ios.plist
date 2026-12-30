@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>ParcelKeychainGroup</key><string>$(AppIdentifierPrefix)dev.parcel.transfer.sharing</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Scan another device’s Parcel code to pair with it.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Find nearby devices and send files directly over Wi-Fi.</string>
+    <key>NSBonjourServices</key>
+    <array><string>_parcel-v1._udp</string><string>_parcel-bulk._tcp</string></array>
+    <key>UIFileSharingEnabled</key><true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+</dict>
+</plist>

@@ -1,0 +1,33 @@
+[package]
+name = "parcel-core"
+version = "0.1.0"
+license.workspace = true
+edition = "2024"
+
+[dependencies]
+blake3 = "1"
+anyhow.workspace = true
+fs2 = "0.4"
+futures-util = "0.3"
+iroh = "1.7"
+pangolin-rt = "0.1"
+parcel-network = { path = "../network" }
+parcel-torrent = { path = "../torrent" }
+parking_lot = "0.12"
+rand = "0.10"
+serde.workspace = true
+serde_json = "1"
+tempfile = "3"
+tokio.workspace = true
+tokio-util = { version = "0.7", features = ["rt"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+cap-std = "4"
+libc = "0.2"
+zip = { version = "9", default-features = false }
+
+[dev-dependencies]
+parcel-network = { path = "../network", features = ["relay-tests"] }
+parcel-relay = { path = "../relay" }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+tokio = { workspace = true, features = ["test-util"] }

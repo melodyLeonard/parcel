@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>Parcel</string>
+    <key>CFBundleName</key>
+    <string>Parcel</string>
+    <key>CFBundleExecutable</key>
+    <string>ParcelShare</string>
+    <key>CFBundleIconFile</key>
+    <string>icon.icns</string>
+    <key>CFBundleIdentifier</key>
+    <string>dev.parcel.transfer.share</string>
+    <key>CFBundlePackageType</key>
+    <string>XPC!</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array><string>MacOSX</string></array>
+    <key>LSMinimumSystemVersion</key>
+    <string>12.3</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.share-services</string>
+        <key>NSExtensionPrincipalClass</key>
+        <string>ParcelShareController</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <key>NSExtensionActivationRule</key>
+            <dict>
+                <key>NSExtensionActivationDictionaryVersion</key>
+                <integer>2</integer>
+                <key>NSExtensionActivationSupportsAttachmentsWithMaxCount</key>
+                <integer>16</integer>
+                <key>NSExtensionActivationSupportsFileWithMaxCount</key>
+                <integer>16</integer>
+                <key>NSExtensionActivationSupportsImageWithMaxCount</key>
+                <integer>16</integer>
+                <key>NSExtensionActivationSupportsMovieWithMaxCount</key>
+                <integer>16</integer>
+                <key>NSExtensionActivationSupportsText</key>
+                <true/>
+                <key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+                <integer>16</integer>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>

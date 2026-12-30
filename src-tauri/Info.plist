@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDocumentTypes</key>
+    <array><dict>
+        <key>CFBundleTypeName</key><string>Send with Parcel</string>
+        <key>CFBundleTypeRole</key><string>Viewer</string>
+        <key>LSHandlerRank</key><string>Alternate</string>
+        <key>LSItemContentTypes</key><array><string>public.data</string><string>public.folder</string></array>
+    </dict></array>
+    <key>NSCameraUsageDescription</key>
+    <string>Scan another device’s Parcel code to pair with it.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Find nearby devices and send files directly over Wi-Fi.</string>
+    <key>NSBonjourServices</key>
+    <array><string>_parcel-v1._udp</string><string>_parcel-bulk._tcp</string></array>
+</dict>
+</plist>

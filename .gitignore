@@ -1,0 +1,16 @@
+/target/
+/src-tauri/gen/schemas/
+/src-tauri/gen/apple/
+/src-tauri/gen/android/.idea/
+.DS_Store
+.env
+.env.*
+*.p8
+*.p12
+*.mobileprovision
+*.keystore
+*.jks
+*.ipa
+*.xcarchive/
+*.xcuserstate
+xcuserdata/

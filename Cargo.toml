@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/*", "src-tauri"]
+default-members = ["crates/cli", "crates/core", "crates/network", "crates/torrent"]
+resolver = "3"
+
+[workspace.package]
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1"
+parcel-core = { path = "crates/core" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync", "io-util", "fs"] }
+
+[profile.dev]
+debug = 1

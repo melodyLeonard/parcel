@@ -1,0 +1,35 @@
+{
+  "productName": "Parcel",
+  "version": "1.0.0",
+  "identifier": "dev.parcel.transfer",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Parcel",
+        "width": 980,
+        "height": 700,
+        "minWidth": 350,
+        "minHeight": 500,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'",
+      "capabilities": [
+        {
+          "identifier": "main",
+          "windows": ["main"],
+          "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "iOS": { "minimumSystemVersion": "16.0", "template": "src-tauri/ios.yml" },
+    "macOS": { "minimumSystemVersion": "12.3" },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

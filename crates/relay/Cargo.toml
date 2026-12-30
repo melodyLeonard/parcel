@@ -1,0 +1,18 @@
+[package]
+name = "parcel-relay"
+version = "0.1.0"
+license.workspace = true
+edition = "2024"
+
+[dependencies]
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+iroh-base = { version = "1.7", default-features = false, features = ["key", "relay"] }
+iroh-relay = { version = "1.7", features = ["server"] }
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+tokio = { workspace = true, features = ["signal"] }
+
+[dev-dependencies]
+iroh = "1.7"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+tempfile = "3"
