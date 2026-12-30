@@ -2,6 +2,10 @@
 
 Send files and folders between devices. Open Parcel on both devices, choose the recipient and accept on the other end.
 
+**Windows x64** · [Installer](https://github.com/melodyLeonard/parcel/releases/download/v1.0.0/Parcel-1.0.0-Windows-x64-Setup.exe) · [Portable app](https://github.com/melodyLeonard/parcel/releases/download/v1.0.0/Parcel-1.0.0-Windows-x64.exe) · [Checksums](https://github.com/melodyLeonard/parcel/releases/tag/v1.0.0)
+
+Both downloads are unsigned. Windows may show a SmartScreen warning.
+
 ![Send from your Mac](docs/screens/01-devices.webp)
 
 ① Copy this Mac’s invite. ② Add a device. ③ Click a device or drop a file or folder on it. ④ Choose a file first. ⑤ Choose a folder first.
@@ -141,6 +145,7 @@ Check the sender, ID and size. ① Decline. ② Accept. ③ Group offers disclos
 ## Where files go
 
 - **Mac** · Finder → Downloads → Parcel
+- **Windows** · File Explorer → Downloads → Parcel
 - **iPhone and iPad** · Files → On My iPhone or iPad → Parcel → Downloads, unless you selected another folder
 - **Android** · Downloads → Parcel
 
