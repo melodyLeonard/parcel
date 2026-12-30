@@ -449,7 +449,18 @@ async fn paused_pieces_survive_receiver_restart() -> Result<()> {
     let mut file = File::options()
         .write(true)
         .open(files.next().unwrap()?.path())?;
-    file.write_all(b"tampered")?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while let Err(error) = fs2::FileExt::try_lock_exclusive(&file) {
+        if error.raw_os_error() != fs2::lock_contended_error().raw_os_error()
+            || Instant::now() >= deadline
+        {
+            return Err(error)
+                .context("Waiting for the paused receiver to release the partial file");
+        }
+        sleep(Duration::from_millis(10)).await;
+    }
+    file.write_all(b"tampered")
+        .context("Changing a paused piece")?;
     drop(file);
     let receiver = common::local(&root.join("receiver"), &root.join("in"), "Receiver").await?;
     pair.a.network().add(&receiver.network().invite())?;
@@ -460,7 +471,8 @@ async fn paused_pieces_survive_receiver_restart() -> Result<()> {
     receiver.decide(1, true)?;
     let sent = wait_for(&pair.a, second, Phase::Complete).await?;
     assert!(sent.resumed_bytes > 0 && sent.resumed_bytes < sent.size);
-    compare_files(&src, &root.join("in/movie.mov"), 48 << 20)?;
+    compare_files(&src, &root.join("in/movie.mov"), 48 << 20)
+        .context("Checking the resumed file")?;
     assert_eq!(fs::read_dir(root.join("receiver/paused"))?.count(), 0);
     receiver.close().await;
     pair.a.close().await;
