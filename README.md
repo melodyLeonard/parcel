@@ -2,9 +2,11 @@
 
 Send files and folders between devices. Open Parcel on both devices, choose the recipient and accept on the other end.
 
+**Android 7.0+** · [Download APK](https://github.com/melodyLeonard/parcel/releases/download/android-v1.0.0/Parcel-1.0.0-Android.apk) · [Checksum](https://github.com/melodyLeonard/parcel/releases/download/android-v1.0.0/Parcel-1.0.0-Android.apk.sha256)
+
 **Windows x64** · [Installer](https://github.com/melodyLeonard/parcel/releases/download/v1.0.0/Parcel-1.0.0-Windows-x64-Setup.exe) · [Portable app](https://github.com/melodyLeonard/parcel/releases/download/v1.0.0/Parcel-1.0.0-Windows-x64.exe) · [Checksums](https://github.com/melodyLeonard/parcel/releases/tag/v1.0.0)
 
-Both downloads are unsigned. Windows may show a SmartScreen warning.
+Both Windows downloads are unsigned. Windows may show a SmartScreen warning.
 
 ![Send from your Mac](docs/screens/01-devices.webp)
 

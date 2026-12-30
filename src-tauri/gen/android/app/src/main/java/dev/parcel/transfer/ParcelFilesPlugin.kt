@@ -258,6 +258,9 @@ class ParcelFilesPlugin(private val host: Activity) : Plugin(host) {
 
   private fun stamp(stat: StructStat): String {
     check(OsConstants.S_ISREG(stat.st_mode)) { "Not a regular file" }
+    if (Build.VERSION.SDK_INT < 27) {
+      return listOf(stat.st_ino, stat.st_size, stat.st_mtime, 0L, stat.st_ctime, 0L).joinToString(":")
+    }
     return listOf(stat.st_ino, stat.st_size, stat.st_mtim.tv_sec, stat.st_mtim.tv_nsec,
       stat.st_ctim.tv_sec, stat.st_ctim.tv_nsec).joinToString(":")
   }
