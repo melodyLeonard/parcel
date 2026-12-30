@@ -180,8 +180,8 @@
         <div class="details"><strong dir="auto"></strong><p id="peer-code" class="meta"></p></div>
       </div>
       <div class="pair">
-        <button class="secondary" id="pair-back" title="Back" aria-label="Back to invite"><svg aria-hidden="true"><use href="assets/icons.svg#x"/></svg></button>
-        <button class="primary" id="pair-add" title="Add device" aria-label="Confirm add device"><svg aria-hidden="true"><use href="assets/icons.svg#check"/></svg></button>
+        <button class="secondary" id="pair-back">Back</button>
+        <button class="primary" id="pair-add">Add device</button>
       </div>
     </div>
     <p class="failure" id="add-error" role="alert" hidden></p>
@@ -262,24 +262,30 @@
       <button class="share-member"><svg aria-hidden="true"><use href="assets/icons.svg#share-out"/></svg></button>
     </li>
   </template>
-  <dialog id="seed" aria-labelledby="seed-title" aria-describedby="seed-message">
-    <div class="badge"><svg aria-hidden="true"><use href="assets/icons.svg#share"/></svg></div>
+  <dialog id="seed" aria-labelledby="seed-title" aria-describedby="seed-message seed-file">
     <h2 id="seed-title">Help send this file?</h2>
-    <p id="seed-message">Until you quit Parcel, this device can upload parts of “<bdi></bdi>” to saved devices the original sender approves.</p>
+    <p id="seed-message">Until you quit Parcel, saved devices approved by the sender can download pieces of this file from you.</p>
+    <div class="offer" id="seed-file">
+      <div class="file-icon"><svg aria-hidden="true"><use/></svg></div>
+      <div class="details"><strong dir="auto"></strong><p class="meta"></p></div>
+    </div>
     <p id="seed-error" class="failure" role="alert" hidden></p>
     <div class="pair">
-      <button class="secondary" id="seed-cancel" autofocus title="Cancel" aria-label="Cancel"><svg aria-hidden="true"><use href="assets/icons.svg#x"/></svg></button>
-      <button class="primary" id="seed-start" title="Start sharing" aria-label="Start sharing"><svg aria-hidden="true"><use href="assets/icons.svg#share"/></svg></button>
+      <button class="secondary" id="seed-cancel" autofocus>Cancel</button>
+      <button class="primary" id="seed-start">Start sharing</button>
     </div>
   </dialog>
-  <dialog id="remove" aria-labelledby="delete-title" aria-describedby="delete-message">
-    <div class="badge"><svg aria-hidden="true"><use href="assets/icons.svg#trash"/></svg></div>
+  <dialog id="remove" aria-labelledby="delete-title" aria-describedby="delete-message delete-item">
     <h2 id="delete-title">Delete file?</h2>
-    <p id="delete-message">“<bdi></bdi>”<span></span></p>
+    <p id="delete-message"></p>
+    <div class="offer" id="delete-item">
+      <div class="file-icon"><svg aria-hidden="true"><use/></svg></div>
+      <div class="details"><strong dir="auto"></strong><p class="meta"></p></div>
+    </div>
     <p id="delete-error" class="failure" role="alert" hidden></p>
     <div class="pair">
-      <button class="secondary" id="keep" autofocus title="Cancel" aria-label="Cancel"><svg aria-hidden="true"><use href="assets/icons.svg#x"/></svg></button>
-      <button class="primary" id="delete-file" title="Delete file" aria-label="Delete file"><svg aria-hidden="true"><use href="assets/icons.svg#trash"/></svg></button>
+      <button class="secondary" id="keep" autofocus>Cancel</button>
+      <button class="primary" id="delete-file">Delete file</button>
     </div>
   </dialog>
   <div id="toast" role="status" hidden></div>

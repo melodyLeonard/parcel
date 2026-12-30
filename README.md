@@ -106,7 +106,7 @@ Check the sender, ID and size. ① Decline. ② Accept. ③ Group offers disclos
 
 ![Delete or remove history](docs/screens/17-delete.webp)
 
-① Delete the received file. ② Delete the received folder and its contents. ③ Remove a sent folder from history only. The × cancels each confirmation.
+① Delete the received file. ② Delete the folder and its contents. ③ Remove a sent folder from history only. Choose **Cancel** to keep everything.
 
 </details>
 

@@ -404,21 +404,23 @@ dialog::backdrop { background: var(--backdrop); }
 dialog h2 { font-size: 23px; }
 dialog p { margin-top: 8px; overflow-wrap: anywhere; }
 dialog .details p { margin-top: 3px; }
-.pair button { width: 54px; height: 54px; padding: 0; border-radius: 50%; }
-#receive { padding: 26px 24px 24px; }
+
+#receive, #seed, #remove { padding: 26px 24px 24px; }
 .sender-card { display: flex; align-items: center; gap: 16px; text-align: left; overflow-wrap: anywhere; }
 .sender-card > div { min-width: 0; }
 .sender-card h2 { font-size: 22px; }
 #sender { font-size: 14px; margin-top: 4px; }
 #receive .badge, #pair-confirm .badge { --art-height: 56px; width: auto; height: auto; background: none; margin: 0; }
 #receive .badge[data-kind="laptop"], #pair-confirm .badge[data-kind="laptop"] { --art-height: 38px; }
-#receive .pair { gap: 10px; margin-top: 18px; }
-#receive .pair button { flex: 1; height: 48px; border-radius: 13px; }
-#receive .offer { padding: 12px; border-radius: 14px; margin: 20px 0 18px; }
-#receive .meta { display: block; }
+#seed h2, #remove h2 { font-size: 22px; }
+#seed-message, #delete-message { font-size: 14px; margin-top: 5px; }
+#receive .offer, #seed .offer, #remove .offer, #pair-confirm .offer { padding: 12px 16px; border-radius: 14px; margin: 18px 0; gap: 12px; }
+dialog .offer .meta { display: block; }
+#connect.confirming { padding: 26px 24px 24px; }
+#connect.confirming .close { display: none; }
+#pair-confirm .details { overflow-wrap: anywhere; min-width: 0; }
+#pair-confirm #peer-code { font-size: 14px; }
 #trial-consent, #internet-consent { text-wrap: pretty; margin-bottom: 24px; }
-.pair svg { width: 24px; height: 24px; stroke-width: 2.2; }
-.pair #delete-file svg { width: 22px; height: 22px; stroke-width: 1.9; }
 #connect { width: min(388px,100%); padding: 26px 26px 14px; border-radius: 24px; }
 #connect .close { float: right; margin: -7px -7px 0 8px; }
 #pair-start { clear: both; }
@@ -456,8 +458,6 @@ dialog .details p { margin-top: 3px; }
 .invite-row input { margin-top: 0; min-width: 0; height: 44px; padding: 0 44px 0 12px; background: var(--paper); border-color: var(--line); }
 #add-form button { position: absolute; right: 0; background: none; }
 .close { width: 44px; color: var(--muted); flex: none; }
-#pair-confirm .offer { margin-top: 28px; }
-#pair-confirm svg { width: 24px; height: 24px; }
 #pair-confirm strong { font-size: 17px; }
 #pair-confirm p { letter-spacing: .03em; white-space: pre-wrap; }
 input { background: var(--surface); width: 100%; border: 1px solid var(--field-line); border-radius: 12px; padding: 13px; margin-top: 8px; font-size: 16px; }
@@ -466,12 +466,7 @@ input { background: var(--surface); width: 100%; border: 1px solid var(--field-l
 #saved summary::-webkit-details-marker { display: none; }
 #saved button { min-width: 44px; font-size: 14px; color: var(--danger); padding-inline: 8px; }
 .saved-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-#receive, #seed, #remove { text-align: center; }
-dialog .badge { border-radius: 50%; width: 64px; height: 64px; margin: 10px auto 22px; }
-dialog .badge svg { width: 32px; height: 32px; stroke-width: 1.9; }
-#remove:not(.history-only) { --accent: var(--danger); --tint: var(--danger-tint); }
 #remove:not(.history-only) #delete-file { color:white; background: #c02c24; }
-#remove .pair, #seed .pair { margin-top: 24px; }
 #file-actions { padding: 20px; }
 .file-summary { display: flex; align-items: center; gap: 12px; }
 .file-summary .details { flex: 1; }
@@ -512,7 +507,8 @@ dialog .badge svg { width: 32px; height: 32px; stroke-width: 1.9; }
 .open-member .meta { display: block; margin-top: 2px; font-weight: 450; }
 .open-member .browse { width: 20px; margin-inline: 4px; }
 .offer { margin: 22px 0; padding: 16px; border-radius: 16px; background: var(--paper); display: flex; align-items: center; text-align: left; gap: 14px; overflow-wrap: anywhere; }
-.pair { display: flex; justify-content: center; gap: 28px; margin-top: 16px; }
+.pair { display: flex; gap: 10px; margin-top: 18px; }
+.pair button { flex: 1; min-height: 48px; padding: 8px; border-radius: 13px; }
 #toast {
   position: fixed;
   bottom: max(22px, env(safe-area-inset-bottom));
@@ -678,7 +674,7 @@ dialog[open]::backdrop, #toast:not([hidden]), #file-tools:not([hidden]) { animat
 }
 @media (max-width: 540px) {
   #connect { padding: 22px 18px max(20px,env(safe-area-inset-bottom)); border-radius: 23px 23px 0 0; }
-  #receive { padding: 26px 24px max(28px,env(safe-area-inset-bottom)); }
+  #receive, #seed, #remove, #connect.confirming { padding: 26px 24px max(28px,env(safe-area-inset-bottom)); }
   #live .transfer:not(.transferring) .row-body { grid-template-columns: 44px minmax(0,1fr); }
   #live .transfer:not(.transferring) .file-icon { grid-row: 1/3; }
   #live .transfer:not(.transferring) .status { grid-column: 2; align-items: flex-start; text-align: left; }

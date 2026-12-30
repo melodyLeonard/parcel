@@ -28,7 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "iOS": { "bundleVersion": "3", "minimumSystemVersion": "16.0", "template": "src-tauri/ios.yml" },
+    "iOS": { "bundleVersion": "4", "minimumSystemVersion": "16.0", "template": "src-tauri/ios.yml" },
     "macOS": { "minimumSystemVersion": "12.3" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }

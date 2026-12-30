@@ -19,7 +19,7 @@ import WebKit
           id:'abcdef12', name:'Test Mac', peers, transfers:[], packing:[],
           mobile:true, discovery:true, can_scan_qr:true, can_send_folder:true
         };
-        const sent = [], decisions = [], opened = [], deleted = [];
+        const sent = [], decisions = [], opened = [], deleted = [], seeded = [], revoked = [];
         window.__TAURI__ = {core:{invoke:async (cmd, args) => {
           switch (cmd) {
             case 'snapshot': return structuredClone(snapshot);
@@ -27,7 +27,11 @@ import WebKit
             case 'scan_invite_qr': return 'test-invite';
             case 'preview_invite': return ['ffeeddcc','Test phone'];
             case 'open_file': return opened.push(args.id);
-            case 'delete_received': return deleted.push(args.id);
+            case 'delete_received':
+            case 'delete_folder': return deleted.push(args.id);
+            case 'prepare_folder_delete': return 'request-' + args.id;
+            case 'cancel_folder_delete': return revoked.push(args.token);
+            case 'set_seeding': return seeded.push(args.id);
             case 'pick_for_group':
               snapshot.selection = {token:17, names:['Sky.mov'], folders:0, size:20000000};
               return true;
@@ -64,6 +68,11 @@ import WebKit
         let checks = #"""
         const el = selector => document.querySelector(selector);
         const check = (value, message) => { if (!value) throw Error(message); };
+        const labeled = (selector, label) => {
+          const button = el(selector);
+          check(button?.offsetWidth && button.innerText.trim() === label, 'Missing visible label for ' + selector);
+          return button;
+        };
         const waitFor = async selector => {
           for (let i = 0; i < 120; i++) {
             if (el(selector)) return;
@@ -98,6 +107,7 @@ import WebKit
         check(el('#saved[open]').innerText.includes('MacBook Air'), 'Missing saved device');
         el('#scan').click();
         await waitFor('#pair-confirm:not([hidden])');
+        labeled('#pair-add', 'Add device');
         snapshot.transfers = [{
           id:42, peer:'iPad', peer_id:'001122aa', phase:'offered', incoming:true,
           file:'Lake.mov', size:20000000, bytes:0, group_size:2, route:'Apple direct TLS'
@@ -105,6 +115,8 @@ import WebKit
         await waitFor('#live article');
         check(!el('#receive').open && el('#pair-confirm strong').textContent === 'Test phone',
               'Incoming file interrupted pairing');
+        labeled('#pair-back', 'Back').click();
+        check(!el('#pair-start').hidden && el('#connect .close').offsetWidth, 'Back must return to the invite');
         el('#connect .close').click();
         await waitFor('#receive[open]');
         check(el('#offer-file strong').textContent === 'Lake.mov' && !el('#group-consent').hidden,
@@ -122,8 +134,9 @@ import WebKit
           id: i + 1, file:'Sky.mov', peer:name, peer_id:id, phase:'transferring', can_pause:true,
           size:20000000, bytes:(i + 1) * 5000000, elapsed_ms:10000, route:i ? 'Relay QUIC' : 'Apple direct TLS'
         }));
-        snapshot.transfers.push({...snapshot.transfers[0], id:3, file:'Map.pdf', phase:'complete',
+        snapshot.transfers.push({...snapshot.transfers[0], id:3, file:'Map.pdf', phase:'complete', can_seed:true,
                                  incoming:true, saved_as:'/Downloads/Map.pdf'});
+        snapshot.transfers.push({...snapshot.transfers[2], id:4, folder:true, file:'Trip.zip', saved_as:'/Downloads/Trip'});
         peers.push({id:'557788aa', name:'Pixel', nearby:true}, {id:'556699aa', name:'Studio PC', nearby:true});
         await waitFor('#history .can-open');
         const cards = [...document.querySelectorAll('#devices .device')];
@@ -151,11 +164,28 @@ import WebKit
           .find(button => button.offsetWidth && getComputedStyle(button).visibility === 'visible');
         check(more, 'File actions must be accessible without a swipe');
         more.click();
+        el('#file-actions [data-action=seed]').click();
+        await waitFor('#seed[open]');
+        labeled('#seed-cancel', 'Cancel').click();
+        check(!seeded.length && !el('#seed').open, 'Cancelled sharing must not start');
+        const cancelDelete = async (label, name) => {
+          await waitFor('#remove[open] #delete-file:enabled');
+          check(el('#delete-item strong').innerText === name, 'Wrong item in deletion dialog');
+          labeled('#delete-file', label);
+          const closed = new Promise(resolve => el('#remove').addEventListener('close', resolve, {once:true}));
+          labeled('#keep', 'Cancel').click();
+          await closed;
+          check(!deleted.length && !el('#remove').open, 'Cancelling ' + label + ' must keep the original');
+        };
+        more.click();
         await waitFor('#file-actions[open]');
         el('#file-actions [data-action=delete]').click();
-        await waitFor('#remove[open]');
-        el('#keep').click();
-        check(!deleted.length && !el('#remove').open, 'Cancelling deletion must keep the file');
+        await cancelDelete('Delete file', 'Map.pdf');
+        const reveal = el('#history .received-folder .reveal-actions');
+        if (reveal.offsetWidth) reveal.click();
+        el('#history .received-folder .trash').click();
+        await cancelDelete('Delete folder', 'Trip');
+        check(revoked.join() === 'request-4', 'Cancelled folder deletion must revoke its token');
         return true;
         """#
         let screen = screens.removeFirst()

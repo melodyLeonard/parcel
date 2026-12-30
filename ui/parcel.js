@@ -905,6 +905,15 @@ function revokeRemoval(request) {
   if (request?.token) invoke('cancel_folder_delete', {id: request.id, token: request.token}).catch(() => {});
 }
 
+function itemSummary(item, t) {
+  drawFile(item, t);
+  item.querySelector('.meta').textContent = size(t.size);
+  item.querySelector('img')?.remove();
+  item.dataset.id = t.id;
+  delete item.dataset.preview;
+  if (!t.folder && receivedFile(t)) preview(item);
+}
+
 async function confirmDelete(t) {
   const historyOnly = sentFolder(t);
   if (removeFile.open || (!historyOnly && !fileFor(t.id))) return;
@@ -912,14 +921,13 @@ async function confirmDelete(t) {
   pendingRemoval = request;
   removeFile.classList.toggle('history-only', Boolean(historyOnly));
   const action = historyOnly ? 'Remove transfer' : t.folder ? 'Delete folder' : 'Delete file';
-  $('#remove .badge use').setAttribute('href', asset(historyOnly ? 'folder-up' : 'trash'));
-  deleteButton.querySelector('use').setAttribute('href', asset(historyOnly ? 'check' : 'trash'));
   $('#delete-title').textContent = action + '?';
-  $('#delete-message bdi').textContent = filename(t);
-  $('#delete-message span').textContent = historyOnly
-    ? ' will disappear from Transfers. Both devices will keep their copies.'
-    : (t.folder ? ' and everything inside it' : '') + ' will be permanently deleted from this device.';
-  deleteButton.title = action;
+  $('#delete-message').textContent = historyOnly
+    ? 'This removes the transfer from history. Both devices keep their copies.'
+    : t.folder ? 'This permanently deletes the folder and everything inside it from this device.'
+    : 'This permanently deletes the file from this device.';
+  itemSummary($('#delete-item'), t);
+  deleteButton.textContent = action;
   deleteButton.setAttribute('aria-label', action);
   deleteButton.disabled = request.folder && !historyOnly;
   $('#delete-error').hidden = $('#toast').hidden = true;
@@ -958,7 +966,7 @@ fileActions.addEventListener('click', async event => {
   } else if (action === 'seed' && canSeed(t)) {
     if (t.seeding) return run(button, 'set_seeding', {id, enabled: false});
     seed.dataset.id = id;
-    $('#seed-message bdi').textContent = filename(t);
+    itemSummary($('#seed-file'), t);
     $('#seed-error').hidden = true;
     seed.showModal();
   } else if (await run(button, action, {id})) {
@@ -1277,6 +1285,7 @@ async function myCode(session) {
 }
 
 function pairingStep(confirm) {
+  connect.classList.toggle('confirming', confirm);
   $('#pair-start').hidden = confirm;
   $('#pair-confirm').hidden = !confirm;
   $('#add-title').textContent = confirm ? 'Add device?' : 'Add device';
@@ -1325,7 +1334,7 @@ async function readInvite(source) {
     pairing = {raw, name};
     illustrate($('#pair-confirm .badge'), name);
     $('#pair-confirm strong').textContent = name;
-    $('#peer-code').textContent = 'ID  ' + shortId(id);
+    $('#peer-code').textContent = 'Device ID  ' + shortId(id);
     $('#pair-add').setAttribute('aria-label', 'Add ' + name + ' ' + shortId(id));
     pairingStep(true);
   } catch (error) {
@@ -1345,7 +1354,10 @@ $('#add').onclick = openAdd;
 $('#folder').onclick = () => run($('#folder'), 'choose_folder', {});
 $('#downloads').onclick = () => run($('#downloads'), 'open_downloads', {});
 $('#connect .close').onclick = () => connect.close();
-connect.oncancel = event => { if ($('#pair-add').disabled) event.preventDefault(); };
+connect.oncancel = event => {
+  if ($('#pair-add').disabled || pairing) event.preventDefault();
+  if (pairing && !$('#pair-add').disabled) pairingStep(false);
+};
 connect.onclose = () => {
   inviteSession++;
   pairing = null;
