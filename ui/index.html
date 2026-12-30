@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f8f9fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#f7f9fc" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151922" media="(prefers-color-scheme: dark)">
   <title>Parcel</title>
   <link rel="stylesheet" href="parcel.css">
@@ -82,11 +82,13 @@
     <footer><svg aria-hidden="true"><use href="assets/icons.svg#folder"/></svg><span id="location" class="truncate"></span><button id="privacy-link" aria-haspopup="dialog">Privacy</button></footer>
   </main>
 
+  <template id="illustration"><picture><source media="(prefers-color-scheme: dark)"><img alt="" class="device-art"></picture></template>
   <template id="device-template">
     <article class="surface device">
       <button class="send-file">
-        <span class="corner" aria-hidden="true"><svg><use href="assets/icons.svg#arrow-up-right"/></svg></span>
-        <span class="badge" aria-hidden="true"><svg><use/></svg><span class="dot"></span></span>
+        <span class="corner" aria-hidden="true"><svg><use href="assets/icons.svg#check"/></svg></span>
+        <span class="badge" aria-hidden="true"><span class="dot"></span></span>
+        <span class="drop-label" aria-hidden="true">Release to send</span>
         <strong dir="auto"></strong>
         <span class="meta"></span>
       </button>
@@ -103,14 +105,13 @@
           <div class="meta">
             <span class="direction"><svg aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"/></svg><span class="peer truncate"></span></span>
             <span class="metrics">
-              <span class="amount"></span><span class="speed" hidden></span>
+              <span class="route" hidden></span><span class="amount"></span><span class="speed" hidden></span>
             </span>
           </div>
         </div>
         <div class="status">
           <button class="info" hidden data-action="info" aria-haspopup="dialog"><svg aria-hidden="true"><use href="assets/icons.svg#info"/></svg></button>
           <span class="result"><span class="phase"></span></span>
-          <span class="route meta" hidden></span>
           <span class="sources meta" hidden></span>
         </div>
         <button class="reveal-actions" aria-expanded="false" hidden>
@@ -155,24 +156,27 @@
         <canvas id="qr" width="224" height="224" role="img" aria-label="This device’s Parcel invite QR code" hidden></canvas>
         <p id="qr-error" hidden role="status"></p>
         <div class="invite-card"><strong id="my-device" dir="auto"></strong><span id="my-id"></span></div>
+        <p class="scan-guide">Scan with Parcel on your other device</p>
         <input id="own-code" readonly hidden aria-label="My invite" spellcheck="false">
       </div>
-      <div class="qr-actions">
-        <button class="primary" id="scan" title="Scan a Parcel code" aria-label="Scan QR code" hidden><svg aria-hidden="true"><use href="assets/icons.svg#scan"/></svg></button>
-        <button class="secondary" id="photo" title="QR code from Photos" aria-label="QR code from Photos" hidden><svg aria-hidden="true"><use href="assets/icons.svg#image"/></svg></button>
-        <button class="secondary" id="import" title="Open a QR code image" aria-label="Open a QR code image"><svg aria-hidden="true"><use href="assets/icons.svg#folder"/></svg></button>
-        <button class="secondary" id="copy" title="Copy my invite" aria-label="Copy my invite"><svg aria-hidden="true"><use href="assets/icons.svg#copy"/></svg></button>
-      </div>
-      <form id="add-form">
-        <div class="invite-row">
-          <input id="invite" aria-label="Paste device invite" placeholder="Paste invite" maxlength="512" required autocomplete="off" autocapitalize="off" spellcheck="false">
-          <button class="secondary" type="submit" disabled title="Review invite" aria-label="Review invite"><svg aria-hidden="true"><use href="assets/icons.svg#arrow"/></svg></button>
+      <div class="pair-tools">
+        <form id="add-form">
+          <div class="invite-row">
+            <input id="invite" aria-label="Paste device invite" placeholder="Paste invite" maxlength="512" required autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button class="secondary" type="submit" disabled title="Review invite" aria-label="Review invite"><svg aria-hidden="true"><use href="assets/icons.svg#arrow"/></svg></button>
+          </div>
+        </form>
+        <div class="qr-actions">
+          <button class="primary" id="scan" title="Scan a Parcel code" aria-label="Scan QR code" hidden><svg aria-hidden="true"><use href="assets/icons.svg#scan"/></svg></button>
+          <button class="secondary" id="photo" title="QR code from Photos" aria-label="QR code from Photos" hidden><svg aria-hidden="true"><use href="assets/icons.svg#image"/></svg></button>
+          <button class="secondary" id="import" title="Open a QR code image" aria-label="Open a QR code image"><svg aria-hidden="true"><use href="assets/icons.svg#folder"/></svg></button>
+          <button class="secondary" id="copy" title="Copy my invite" aria-label="Copy my invite"><svg aria-hidden="true"><use href="assets/icons.svg#copy"/></svg></button>
         </div>
-      </form>
+      </div>
     </div>
     <div id="pair-confirm" hidden>
       <div class="offer">
-        <div class="badge"><svg aria-hidden="true"><use/></svg></div>
+        <div class="badge" aria-hidden="true"></div>
         <div class="details"><strong dir="auto"></strong><p id="peer-code" class="meta"></p></div>
       </div>
       <div class="pair">
@@ -181,10 +185,10 @@
       </div>
     </div>
     <p class="failure" id="add-error" role="alert" hidden></p>
-    <section id="saved" hidden>
-      <h3>Saved devices</h3>
+    <details id="saved" hidden>
+      <summary>Saved devices</summary>
       <div></div>
-    </section>
+    </details>
   </dialog>
 
   <dialog id="transfer-info" aria-labelledby="info-title">
@@ -195,9 +199,10 @@
   </dialog>
 
   <dialog id="receive" aria-labelledby="receive-title" aria-describedby="sender">
-    <div class="badge"><svg aria-hidden="true"><use href="assets/icons.svg#download"/></svg></div>
-    <h2 id="receive-title">Receive file?</h2>
-    <p id="sender"></p>
+    <div class="sender-card">
+      <div class="badge" aria-hidden="true"></div>
+      <div><h2 id="receive-title"></h2><p id="sender"></p></div>
+    </div>
     <div class="offer" id="offer-file">
       <div class="file-icon"><svg aria-hidden="true"><use/></svg></div>
       <div class="details"><strong dir="auto"></strong><p class="meta"></p></div>
@@ -207,8 +212,8 @@
     <p id="internet-consent" hidden>The two runs use up to 128 MiB of temporary data in total, plus network overhead. This counts toward your hotspot allowance. No files are saved.</p>
     <p id="decision-error" class="failure" role="alert" hidden></p>
     <div class="pair">
-      <button class="secondary" id="decline" autofocus title="Decline" aria-label="Decline"><svg aria-hidden="true"><use href="assets/icons.svg#x"/></svg></button>
-      <button class="primary" id="accept" title="Accept" aria-label="Accept"><svg aria-hidden="true"><use href="assets/icons.svg#check"/></svg><span hidden>Start test</span></button>
+      <button class="secondary" id="decline" autofocus title="Decline" aria-label="Decline">Decline</button>
+      <button class="primary" id="accept" title="Accept" aria-label="Accept">Accept</button>
     </div>
   </dialog>
   <dialog id="file-actions" aria-labelledby="action-name" aria-describedby="file-info file-note">
@@ -228,6 +233,7 @@
       <button data-action="move_file"><svg aria-hidden="true"><use href="assets/icons.svg#move"/></svg>Move…</button>
       <button data-action="reveal_file"><svg aria-hidden="true"><use href="assets/icons.svg#folder"/></svg>Show in folder</button>
       <button data-action="seed"><svg aria-hidden="true"><use href="assets/icons.svg#share"/></svg><span></span></button>
+      <button data-action="info"><svg aria-hidden="true"><use href="assets/icons.svg#info"/></svg>Transfer details</button>
       <button data-action="delete"><svg aria-hidden="true"><use href="assets/icons.svg#trash"/></svg>Delete file…</button>
     </div>
   </dialog>

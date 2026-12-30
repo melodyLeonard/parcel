@@ -21,7 +21,7 @@ The examples use sample files, devices, speeds and a nonfunctional QR code.
 
 ![Exchange an invite on iPad](docs/screens/03-invites.webp)
 
-① Show this code. ② Scan another code. ③ Choose from Photos. ④ Import an image. ⑤ Copy your invite. ⑥ Forget a saved device.
+① Show your code. ② Scan a code. ③ Choose one from Photos. ④ Import a QR image. ⑤ Copy your invite. ⑥ Expand Saved devices to forget a device.
 
 ![Confirm a device](docs/screens/04-confirm.webp)
 
@@ -68,7 +68,7 @@ Check the sender, ID and size. ① Decline. ② Accept. ③ Group offers disclos
 
 ![Open a completed download](docs/screens/10-received.webp)
 
-① Click the file or folder. ② View details. ③ More actions. ④ Hover for delete. ⑤ Switch to Received. ⑥ Search. ⑦ Open downloads.
+① Open a file or folder. ② View details. ③ More actions, including file deletion. ④ Delete a folder after confirmation. ⑤ Switch to Received. ⑥ Search. ⑦ Open downloads.
 
 ![Inspect the connection and offer help](docs/screens/11-details.webp)
 
@@ -85,11 +85,11 @@ Check the sender, ID and size. ① Decline. ② Accept. ③ Group offers disclos
 
 ![Swipe on a phone](docs/screens/13-swipe.webp)
 
-① Tap the dots or ② swipe a received row left. ③ Share. ④ More actions. ⑤ Delete with confirmation.
+① Tap the dots for all actions. ② Swipe a received file left to ③ share or ④ delete with confirmation.
 
 ![Use or reshare any file](docs/screens/14-actions.webp)
 
-① Send again. ② Open system Share. ③ Save a copy. ④ Move. ⑤ Reveal in folder. ⑥ Help send. ⑦ Delete. ⑧ Even without a compatible app, the original is available.
+① Send again. ② Open system Share. ③ Save a copy. ④ Move. ⑤ Reveal in folder. ⑥ Help send. ⑦ Check details. ⑧ Delete. ⑨ Share or save an unsupported file.
 
 ![Send again or stop helping](docs/screens/15-reshare.webp)
 

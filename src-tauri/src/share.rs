@@ -22,7 +22,7 @@ use tauri_plugin_dialog::DialogExt;
 #[cfg(target_os = "ios")]
 use tauri_plugin_fs::{FilePath, FsExt};
 
-use crate::{message, Device};
+use crate::{message, previews::Source, Device};
 
 #[derive(Default)]
 pub struct Selection {
@@ -40,6 +40,7 @@ struct Item {
     file: File,
     size: u64,
     folder: Option<PathBuf>,
+    source: Option<Source>,
 }
 
 #[derive(Serialize)]
@@ -52,6 +53,16 @@ pub struct Preview {
 }
 
 impl Selection {
+    pub(crate) fn source(&self, token: u64) -> Result<Source> {
+        ensure!(self.version == token, "Selection changed");
+        let [item] = self.items.as_slice() else {
+            anyhow::bail!("Select one file");
+        };
+        item.source
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("Preview unavailable"))
+    }
+
     pub fn preview(&self) -> Option<Preview> {
         if self.items.is_empty() && self.error.is_none() {
             return None;
@@ -117,6 +128,7 @@ pub fn receive(app: &AppHandle) {
                     name,
                     size,
                     folder: None,
+                    source: None,
                 })
             })
             .collect()
@@ -197,6 +209,7 @@ fn local_item(path: PathBuf) -> Result<Item> {
         "Unsupported item"
     );
     Ok(Item {
+        source: Source::capture(&file, path.clone()),
         name,
         file,
         size: if meta.is_dir() { 0 } else { meta.len() },
@@ -222,6 +235,7 @@ fn local_item(path: PathBuf) -> Result<Item> {
         File::open(&path)?
     };
     Ok(Item {
+        source: Source::capture(&file, path.clone()),
         file,
         name,
         size: if meta.is_dir() { 0 } else { meta.len() },
@@ -371,6 +385,10 @@ pub async fn pick_for_group(
         }
         Item {
             name,
+            source: path
+                .into_path()
+                .ok()
+                .and_then(|p| Source::capture(&file, p)),
             file,
             size: meta.len(),
             folder: None,
@@ -425,12 +443,11 @@ pub async fn send_selection(
                 .service
                 .send_many(&peers, file, item.name.clone())
                 .map_err(message)?;
+            device.outgoing.remember(&ids, item.source.clone());
             #[cfg(target_os = "ios")]
             if let Some(scope) = current.scope.take() {
                 scope.until_done(&device.service, ids);
             }
-            #[cfg(not(target_os = "ios"))]
-            let _ = ids;
             current.take(token).map_err(message)?;
             return Ok(());
         }
@@ -511,6 +528,7 @@ pub async fn share_selection(
             service.send(&peer, file, name)
         }
         .map_err(message)?;
+        device.outgoing.remember(&[id], item.source);
         if i + 1 < count {
             loop {
                 let t = service
@@ -561,6 +579,7 @@ mod tests {
         selection.stage(0, item)?;
         let preview = selection.preview().unwrap();
         assert_eq!(preview.folders, 1);
+        assert!(selection.source(preview.token).is_err());
         assert_eq!(preview.names, ["Movie"]);
         assert!(selection.stage(0, local_item(note.clone())?).is_err());
         selection.take(preview.token)?;
@@ -571,6 +590,10 @@ mod tests {
         let file = selection.preview().unwrap();
         assert_eq!(file.folders, 0);
         assert_eq!(file.size, 4);
+        assert!(selection.source(preview.token).is_err());
+        selection.source(file.token)?;
+        selection.take(file.token)?;
+        assert!(selection.source(file.token).is_err());
         assert!(selection.take(preview.token).is_err());
         *drop.lock().unwrap() = Some((Instant::now() - Duration::from_secs(5), path));
         assert!(crate::take_drop(&drop).is_err());
@@ -595,6 +618,7 @@ mod tests {
         let preview = selection.preview().unwrap();
         assert_eq!(preview.names, ["Trip 夏", "note.txt"]);
         assert_eq!(preview.folders, 1);
+        assert!(selection.source(preview.token).is_err());
         assert_eq!(preview.size, 5);
         assert!(selection.items[0].file.metadata()?.is_dir());
         assert!(selection.items[1].file.metadata()?.is_file());

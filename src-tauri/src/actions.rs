@@ -57,12 +57,14 @@ pub async fn resend_file(
         .and_then(|n| n.to_str())
         .ok_or("Invalid filename")?
         .to_owned();
-    let file = File::open(path).map_err(message)?;
-    device
+    let file = File::open(&path).map_err(message)?;
+    let source = crate::previews::Source::capture(&file, path);
+    let ids = device
         .service
         .send_many(&peers, file, name)
-        .map(|_| ())
-        .map_err(message)
+        .map_err(message)?;
+    device.outgoing.remember(&ids, source);
+    Ok(())
 }
 
 #[tauri::command]

@@ -7,6 +7,7 @@ mod apple;
 mod folders;
 #[cfg(target_vendor = "apple")]
 mod members;
+mod previews;
 mod qr;
 #[cfg(target_vendor = "apple")]
 mod scan;
@@ -29,6 +30,7 @@ struct Device {
     #[cfg(target_os = "ios")]
     state_dir: PathBuf,
     service: Service,
+    outgoing: previews::Outgoing,
     packing: Mutex<FolderJobs>,
     dropped: Mutex<Option<(Instant, PathBuf)>>,
 }
@@ -216,13 +218,16 @@ fn send(app: &AppHandle, device: &Device, peer: &str, path: FilePath) -> Result<
     #[cfg(target_os = "ios")]
     let scope = share::Scope::new(app, &path);
     let (file, name) = read_file(app, &path)?;
+    let source = path
+        .into_path()
+        .ok()
+        .and_then(|p| previews::Source::capture(&file, p));
     let id = device.service.send(peer, file, name)?;
+    device.outgoing.remember(&[id], source);
     #[cfg(target_os = "ios")]
     if let Some(scope) = scope {
         scope.until_done(&device.service, vec![id]);
     }
-    #[cfg(not(target_os = "ios"))]
-    let _ = id;
     Ok(())
 }
 
@@ -352,28 +357,6 @@ async fn open_file(app: AppHandle, device: State<'_, Device>, id: u64) -> Result
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod desktop;
 
-#[tauri::command]
-async fn thumbnail(
-    _app: AppHandle,
-    device: State<'_, Device>,
-    id: u64,
-) -> Result<tauri::ipc::Response, String> {
-    let path = device.service.received_path(id).map_err(message)?;
-    #[cfg(target_vendor = "apple")]
-    let bytes = apple::thumbnail(_app, path).await.map_err(message)?;
-    #[cfg(target_os = "android")]
-    let bytes = tokio::task::spawn_blocking(move || android::thumbnail(&_app, &path))
-        .await
-        .map_err(message)?
-        .map_err(message)?;
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    let bytes = tokio::task::spawn_blocking(move || desktop::thumbnail(&path))
-        .await
-        .map_err(message)?
-        .map_err(message)?;
-    Ok(tauri::ipc::Response::new(bytes))
-}
-
 #[cfg(desktop)]
 #[tauri::command]
 async fn open_downloads(app: AppHandle, device: State<'_, Device>) -> Result<(), String> {
@@ -478,6 +461,7 @@ pub fn run() {
                 #[cfg(target_os = "ios")]
                 state_dir: state,
                 service,
+                outgoing: Default::default(),
                 packing: Default::default(),
                 dropped: Mutex::new(None),
             });
@@ -533,7 +517,8 @@ pub fn run() {
             delete_received,
             set_seeding,
             open_file,
-            thumbnail,
+            previews::thumbnail,
+            previews::selection_thumbnail,
             pause,
             resume,
             #[cfg(desktop)]

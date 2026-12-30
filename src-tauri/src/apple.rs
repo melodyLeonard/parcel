@@ -10,20 +10,14 @@ unsafe extern "C" {
     fn parcel_thumbnail(path: *const c_char, out: *mut u8, capacity: usize) -> usize;
 }
 
-pub async fn thumbnail(_app: AppHandle, path: PathBuf) -> Result<Vec<u8>> {
-    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
-    let slot = SLOTS.acquire().await?;
-    tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        let file = CString::new(path.as_os_str().as_bytes())?;
-        let mut png = vec![0u8; 512 * 1024];
-        // The native call copies at most capacity bytes before returning.
-        let n = unsafe { parcel_thumbnail(file.as_ptr(), png.as_mut_ptr(), png.len()) };
-        ensure!(n > 0 && n <= png.len(), "No thumbnail available");
-        png.truncate(n);
-        Ok(png)
-    })
-    .await?
+pub fn thumbnail(path: &std::path::Path) -> Result<Vec<u8>> {
+    let file = CString::new(path.as_os_str().as_bytes())?;
+    let mut png = vec![0u8; 512 * 1024];
+    // The native call copies at most capacity bytes before returning.
+    let n = unsafe { parcel_thumbnail(file.as_ptr(), png.as_mut_ptr(), png.len()) };
+    ensure!(n > 0 && n <= png.len(), "No thumbnail available");
+    png.truncate(n);
+    Ok(png)
 }
 
 #[cfg(target_os = "macos")]

@@ -80,10 +80,10 @@ function speed(t, bytes) {
     : rate < 1e9 ? (rate / 1e6).toFixed(1) + ' MB/s' : (rate / 1e9).toFixed(1) + ' GB/s';
   if (t.phase === 'complete' || t.internet_trial) return value;
   const remaining = (t.size - bytes) / rate;
-  if (t.elapsed_ms < 3000 || remaining < 15) return value;
+  if (t.elapsed_ms < 1500 || remaining < 1) return value;
   const eta = remaining >= 3600 ? Math.ceil(remaining / 3600) + 'h'
     : remaining >= 60 ? Math.ceil(remaining / 60) + 'm' : Math.ceil(remaining) + 's';
-  return value + ' · ~' + eta + (t.apple_trial ? ' left this run' : ' left');
+  return (narrow.matches ? '' : value + ' · ') + eta + (t.apple_trial ? ' left this run' : ' left');
 }
 
 function alertIn(node, message) {
@@ -121,6 +121,7 @@ let submitting = false, picking = false;
 
 function deviceType(name) {
   if (/ipad|tablet|galaxy tab/i.test(name)) return 'tablet';
+  if (/iphone/i.test(name)) return 'iphone';
   if (/phone|pixel|android|galaxy|oneplus|xiaomi|ios/i.test(name)) return 'smartphone';
   if (/laptop|book|notebook|thinkpad/i.test(name)) return 'laptop';
   return 'monitor';
@@ -142,16 +143,27 @@ function percentOf(t) {
   return Math.min(t.internet_trial ? 100 : 99, Math.floor(100 * fraction));
 }
 
+
+function illustrate(badge, name) {
+  const kind = deviceType(name);
+  if (badge.dataset.kind === kind) return;
+  badge.dataset.kind = kind;
+  badge.querySelector('picture')?.remove();
+  const picture = $('#illustration').content.firstElementChild.cloneNode(true);
+  if (['iphone','smartphone','monitor'].includes(kind)) {
+    picture.querySelector('source').srcset = 'assets/devices/' + kind + '-dark.svg';
+  } else picture.querySelector('source').remove();
+  picture.querySelector('img').src = 'assets/devices/' + kind + '.svg';
+  badge.prepend(picture);
+}
+
 function deviceProgress(node, peer) {
-  const t = state.transfers.find(t => t.peer_id === peer.id && !terminal.has(t.phase));
+  const moving = state.transfers.some(t => t.peer_id === peer.id && ['transferring','paused'].includes(t.phase));
   const busy = state.packing?.includes(peer.id);
-  const moving = t && ['transferring','paused'].includes(t.phase);
-  const level = moving ? percentOf(t) : 0;
   const status = busy ? 'Preparing…' : node.classList.contains('duplicate') ? shortId(peer.id) : '';
   const meta = node.querySelector('.meta');
   if (meta.textContent !== status || meta.hidden === Boolean(status)) alertIn(meta, status);
-  node.style.setProperty('--level', level + '%');
-  node.classList.toggle('busy', Boolean(moving));
+  node.classList.toggle('busy', moving);
 }
 
 function drawDevice(node, peer) {
@@ -161,8 +173,8 @@ function drawDevice(node, peer) {
   const duplicate = state.peers.some(other => other.id !== peer.id && other.name === name);
   const label = duplicate ? name + ' · ' + shortId(peer.id) : name;
   node.className = 'device ' + deviceType(name);
-  node.querySelector('.badge use').setAttribute('href', asset(deviceType(name)));
-  node.querySelector('.corner use').setAttribute('href', asset(pending ? 'check' : 'arrow-up-right'));
+  illustrate(node.querySelector('.badge'), name);
+  node.classList.toggle('drag', node === dragTarget);
   node.classList.toggle('remote', !peer.nearby);
   node.classList.toggle('duplicate', duplicate);
   node.querySelector('strong').textContent = name;
@@ -172,7 +184,7 @@ function drawDevice(node, peer) {
   const action = pending ? selected ? 'Deselect ' : 'Select ' : state.combined_picker
     ? 'Send a file or folder to ' : 'Send a file to ';
   send.title = action + name + ' · ' + shortId(peer.id);
-  send.setAttribute('aria-label', (pending ? '' : action) + label + (peer.nearby ? ', nearby' : ', saved'));
+  send.setAttribute('aria-label', (pending ? '' : action) + label + (peer.nearby ? ', nearby' : ', saved, internet'));
   if (!pending && state.packing?.includes(peer.id)) {
     send.title = 'Cancel folder preparation';
     send.setAttribute('aria-label', send.title);
@@ -184,11 +196,14 @@ function drawDevice(node, peer) {
   deviceProgress(node, peer);
 }
 
-async function preview(node) {
-  if (node.dataset.preview) return;
-  node.dataset.preview = '1';
+
+async function preview(node, token) {
+  const key = token == null ? 'file-' + node.dataset.id : 'selection-' + token;
+  if (node.dataset.preview === key) return;
+  node.dataset.preview = key;
   try {
-    const data = await invoke('thumbnail', { id: Number(node.dataset.id) });
+    const data = token == null ? await invoke('thumbnail', {id: Number(node.dataset.id)})
+      : await invoke('selection_thumbnail', {token});
     if (!data?.byteLength && !data?.length) return;
     const bytes = new Uint8Array(data);
     const blob = new Blob([bytes], {type: bytes[0] === 255 ? 'image/jpeg' : 'image/png'});
@@ -198,7 +213,7 @@ async function preview(node) {
     image.onload = image.onerror = () => URL.revokeObjectURL(url);
     image.src = url;
     await image.decode();
-    if (node.isConnected) node.querySelector('.file-icon').append(image);
+    if (node.isConnected && node.dataset.preview === key) node.querySelector('.file-icon').append(image);
   } catch {
     // Keep the type icon for files without previews.
   }
@@ -309,8 +324,6 @@ function drawTransfer(node, t) {
 
   if (active || paused) {
     const percent = percentOf(t);
-    node.style.setProperty('--level', percent + '%');
-
     progress.value = percent;
     const label = percent === 0 && bytes > 0 ? '<1%' : percent + '%';
     progress.setAttribute('aria-valuetext', label + (bytes > t.bytes ? ', verification pending' : ''));
@@ -326,6 +339,7 @@ function drawTransfer(node, t) {
   peer.textContent = state.peers.find(p => p.id === t.peer_id)?.name || t.peer;
   const direction = (t.internet_trial ? 'With ' : t.incoming ? 'From ' : 'To ') + peer.textContent;
   peer.setAttribute('aria-label', direction);
+  peer.parentElement.dataset.direction = t.internet_trial ? 'With ' : t.incoming ? 'From ' : 'To ';
   node.classList.toggle('incoming', t.incoming);
   const info = node.querySelector('.info');
   info.hidden = t.phase !== 'complete';
@@ -354,7 +368,8 @@ function drawTransfer(node, t) {
   const reveal = node.querySelector('.reveal-actions');
   reveal.hidden = !received;
   reveal.setAttribute('aria-label', 'Show actions for ' + name);
-  reveal.setAttribute('aria-controls', 'actions-' + t.id);
+  reveal.setAttribute('aria-controls', t.folder ? 'actions-' + t.id : 'file-actions');
+  if (!t.folder) reveal.setAttribute('aria-haspopup', 'dialog');
   node.querySelector('.actions').id = 'actions-' + t.id;
   const share = node.querySelector('.quick-share');
   share.hidden = !received || t.folder || !state.can_share;
@@ -364,6 +379,7 @@ function drawTransfer(node, t) {
   trash.hidden = !received;
   more.hidden = !received || Boolean(t.folder);
   node.querySelector('.browse').toggleAttribute('hidden', !(received && t.folder));
+  if (!t.incoming && !t.internet_trial && !t.folder && !['cancelled','declined','failed'].includes(t.phase)) observer.observe(node);
   if (t.internet_trial && !terminal.has(t.phase) && t.phase !== 'offered') {
     button.hidden = true;
     stop.hidden = false;
@@ -419,10 +435,10 @@ function review() {
   accept.disabled = $('#decline').disabled = false;
   accept.title = trial ? 'Start test' : 'Accept';
   accept.setAttribute('aria-label', accept.title);
-  accept.querySelector('span').hidden = !trial;
+  accept.textContent = accept.title;
   $('#receive-title').textContent = internet ? 'Test internet speed?' : trial ? 'Test Apple direct speed?'
-    : t.folder ? 'Receive folder?' : 'Receive file?';
-  $('#receive .badge use').setAttribute('href', asset(internet ? 'gauge' : 'download'));
+    : (t.folder ? 'Folder from ' : 'File from ') + t.peer;
+  illustrate($('#receive .badge'), t.peer);
   $('#trial-consent').hidden = !trial || internet;
   $('#internet-consent').hidden = !internet;
   const consent = internet ? 'internet-consent' : 'trial-consent';
@@ -431,12 +447,14 @@ function review() {
     ? 'While downloading, this device can share verified pieces with ' + (others === 1 ? 'one other recipient.' : 'up to ' + others + ' other recipients.')
     : '');
   receive.setAttribute('aria-describedby', 'sender offer-file' + (trial ? ' ' + consent : others > 0 ? ' group-consent' : ''));
-  $('#sender').textContent = 'From ' + t.peer + ' · ' + shortId(t.peer_id);
+  const route = routes.get(t.route);
+  $('#sender').textContent = [trial ? t.peer : '', 'Device ID ' + shortId(t.peer_id), route].filter(Boolean).join(' · ');
   drawFile($('#offer-file'), t);
+  const destination = $('#location').textContent.split(' › ').at(-1).replace(/^~\//, '');
   $('#offer-file .meta').textContent = internet
     ? '1 helper, then 8 helpers · 15 s each'
     : trial ? size(t.size) + ' per transfer · Up to ' + size(7 * t.size) + ' total'
-    : t.folder ? size(t.size) + ' to download' : size(t.size);
+    : size(t.size) + ' · Saves to ' + destination;
   $('#decision-error').hidden = true;
   $('#toast').hidden = true;
   receive.showModal();
@@ -637,15 +655,26 @@ function drawDevices() {
   $('#discovery').textContent = state.discovery ? 'Looking for devices' : 'Discovery unavailable';
   alertIn($('#guidance'), state.discovery ? '' : 'Allow local network access or add a device.');
   $('#compose').hidden = !pending;
+  $('.device-heading h1').textContent = pending ? limit() === 1 ? 'Choose device' : 'Choose devices' : 'Devices';
+  $('.device-heading nav').hidden = Boolean(pending && peers.length);
+  if (!pending) delete $('#selection').dataset.preview;
   $('#pick-file').disabled = $('#pick-folder').disabled = picking || submitting || Boolean(pending);
   $('#pick-folder').hidden = !state.can_send_folder;
   if (pending) {
     const {names, error, folders} = pending;
     const card = $('#selection');
     const title = error || (names.length === 1 ? names[0] : names.length + ' items');
-    if (card.querySelector('strong').textContent !== title || Boolean(folders) !== card.classList.contains('folder')) {
+    const key = resendId != null ? 'resend-' + resendId : 'stage-' + pending.token;
+    if (card.dataset.selection !== key || !card.dataset.preview) {
+      card.dataset.selection = key;
+      card.dataset.preview = 'none';
+      card.querySelector('.file-icon img')?.remove();
       card.classList.toggle('folder', Boolean(folders));
       drawItem(card, title, Boolean(folders));
+      if (!error && names.length === 1 && !folders) {
+        if (resendId != null) card.dataset.id = resendId;
+        preview(card, pending.token);
+      }
     }
     const preparing = submitting && folders && packing?.includes([...recipients][0]);
     const meta = error ? '' : preparing ? 'Preparing folder…' : names.length > 1
@@ -922,6 +951,8 @@ fileActions.addEventListener('click', async event => {
     resendId = id;
     drawDevices();
     focusSelection();
+  } else if (action === 'info') {
+    showInfo(t);
   } else if (action === 'delete') {
     confirmDelete(t);
   } else if (action === 'seed' && canSeed(t)) {
@@ -1022,7 +1053,9 @@ historyList.addEventListener('click', event => {
   if (suppressTap === row && event.detail) {
     suppressTap = null;
   } else if (event.target.closest('.reveal-actions')) {
-    revealTray(row, row !== openTray);
+    const t = fileFor(Number(row.dataset.id));
+    if (t && !t.folder && row !== openTray) showFileActions(t);
+    else revealTray(row, row !== openTray);
   } else if (row === openTray && !event.target.closest('.actions')) {
     closeTray();
   } else return;
@@ -1268,6 +1301,7 @@ function openAdd() {
   addButton.disabled = true;
   $('#my-device').textContent = state.name;
   $('#my-id').textContent = shortId(state.id);
+  $('#saved').open = false;
   $('#scan').hidden = !state.can_scan_qr;
   $('#photo').hidden = !state.can_scan_qr || !state.mobile;
   pairingStep(false);
@@ -1289,8 +1323,7 @@ async function readInvite(source) {
     const [id, name] = await invoke('preview_invite', {invite: raw});
     if (session !== inviteSession || !connect.open) return;
     pairing = {raw, name};
-    $('#pair-confirm .badge').className = 'badge ' + deviceType(name);
-    $('#pair-confirm .badge use').setAttribute('href', asset(deviceType(name)));
+    illustrate($('#pair-confirm .badge'), name);
     $('#pair-confirm strong').textContent = name;
     $('#peer-code').textContent = 'ID  ' + shortId(id);
     $('#pair-add').setAttribute('aria-label', 'Add ' + name + ' ' + shortId(id));
